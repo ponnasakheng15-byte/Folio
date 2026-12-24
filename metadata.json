@@ -1,0 +1,6 @@
+{
+  "name": "Folio — Local Markdown Vault",
+  "description": "A sleek, local-first Markdown note-taking workspace with bi-directional wiki-links, backlinks, tag explorer, and interactive graph view.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
