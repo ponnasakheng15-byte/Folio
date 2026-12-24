@@ -47,76 +47,167 @@ Inside the `[[` autocomplete menu, use `ArrowUp` / `ArrowDown` to navigate and `
 - **HTML5 Canvas** (force-directed Graph View)
 - **Node built-in test runner (`node:test`)** via `tsx` for unit tests
 
-## Getting Started
+## Full Installation Guide (Command Line)
 
-### Prerequisites
+### 1. Prerequisites
 
-- [Node.js](https://nodejs.org/) 20+ recommended
-- npm
+Make sure you have **Git** and **Node.js 22+** (which includes **npm**) installed:
 
-### Installation & Development
+```bash
+git --version
+node -v
+npm -v
+```
+
+If Node.js or Git is missing, install them from [nodejs.org](https://nodejs.org/) and [git-scm.com](https://git-scm.com/).
+
+---
+
+### 2. Clone the Repository
+
+Replace `<your-username>` with the GitHub owner of your repository:
+
+```bash
+git clone https://github.com/<your-username>/Folio.git
+cd Folio
+```
+
+---
+
+### 3. Install Dependencies
 
 ```bash
 npm install
+```
+
+*(If npm ever reports a strict peer dependency conflict, run `npm install --legacy-peer-deps` instead.)*
+
+---
+
+### 4. Verify the Installation (Optional)
+
+Run the unit tests and TypeScript type-check:
+
+```bash
+npm test
+npm run lint
+```
+
+---
+
+### 5. Run the App
+
+#### Web Mode (Browser)
+
+```bash
 npm run dev
 ```
 
-The app starts at `http://localhost:3000`.
+Open `http://localhost:3000` in your browser.
 
-### Available Scripts
-
-| Command | Description |
-| --- | --- |
-| `npm run dev` | Start the Vite development server on port `3000` |
-| `npm run build` | Build the production bundle into `dist/` |
-| `npm run preview` | Preview the production build locally |
-| `npm run lint` | Run TypeScript type checking (`tsc --noEmit`) |
-| `npm run clean` | Remove build output (`dist/`) |
-
-### Running Tests
-
-Core Markdown parsing, wiki-link/tag extraction, backlinks, autocomplete, rename propagation, search filtering, and graph layout logic are covered by unit tests:
+To build and preview the production web bundle:
 
 ```bash
-npx tsx --test src/utils/vault.test.ts
+npm run build
+npm run preview
 ```
 
-## Download Windows App (`.exe`)
-
-Users can download the packaged Windows desktop builds from the repository's **Releases** page:
-
-- **`Folio-Setup-1.0.0-x64.exe`** — Standard Windows installer (adds Start Menu & desktop shortcuts and uninstaller)
-- **`Folio-Portable-1.0.0-x64.exe`** — Standalone portable executable (runs directly without installation)
-
-### How Releases Are Built on GitHub
-
-This repository includes an automated GitHub Actions workflow (`.github/workflows/release-windows.yml`) that builds both `.exe` files on `windows-latest`:
-
-1. **Tag a release** (recommended):
-   ```bash
-   git tag v1.0.0
-   git push origin v1.0.0
-   ```
-   GitHub Actions automatically runs tests, type-checks, builds the Vite bundle, packages both `.exe` files with `electron-builder`, and publishes them to the **Releases** page.
-2. **Or run manually**: Open the **Actions** tab → **Build Windows Installer (.exe)** → **Run workflow** (optionally toggle **Attach built `.exe` files to a GitHub Release?** to `true`).
-
-### Build the `.exe` Locally
-
-On Windows (with Node.js 22+ installed):
-
-```bash
-npm install
-npm run dist:win           # Builds both NSIS installer & portable .exe into release/
-npm run dist:win:portable  # Builds only the portable .exe
-```
-
-To preview the desktop Electron shell locally after building:
+#### Desktop Mode (Electron Window)
 
 ```bash
 npm run electron:preview
 ```
 
-> **Note:** Unsigned `.exe` builds trigger Windows SmartScreen on first launch. Click **More info → Run anyway** to open the app, or configure Windows code signing secrets in GitHub Actions for signed releases.
+---
+
+### 6. Build the Windows `.exe` Files Locally
+
+Run these commands on Windows (PowerShell, Command Prompt, or Git Bash):
+
+```bash
+# Build both NSIS installer & single-file portable .exe into release/
+npm run dist:win
+
+# Or build only the standalone portable .exe
+npm run dist:win:portable
+```
+
+Generated executables appear inside the `release/` folder:
+
+- **`release/Folio-Setup-1.0.0-x64.exe`** — Standard Windows installer (adds Start Menu & desktop shortcuts and an uninstaller)
+- **`release/Folio-Portable-1.0.0-x64.exe`** — Standalone portable executable (runs directly without installation)
+
+> **Windows SmartScreen:** Unsigned `.exe` builds may show a SmartScreen warning on first launch. Click **More info → Run anyway** to launch Folio.
+
+---
+
+### 7. Publish Downloadable `.exe` Files to GitHub Releases
+
+This repository includes an automated GitHub Actions workflow (`.github/workflows/release-windows.yml`) that builds both Windows `.exe` files on `windows-latest`.
+
+#### Push and Tag a Release via CLI
+
+```bash
+# Stage and commit your latest changes
+git add .
+git commit -m "Prepare Folio v1.0.0 release"
+git push origin main
+
+# Tag the release (triggers GitHub Actions automatically)
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+Once the workflow completes, both `.exe` files are attached to your repository's **Releases** page for anyone to download.
+
+*(You can also trigger a build manually on GitHub: **Actions → Build Windows Installer (.exe) → Run workflow**, and set **Attach built `.exe` files to a GitHub Release?** to `true`.)*
+
+---
+
+### 8. Update or Clean Your Local Copy
+
+```bash
+# Pull latest changes and reinstall dependencies
+git pull origin main
+npm install
+
+# Remove generated dist/ and release/ folders
+npm run clean
+```
+
+---
+
+### Available Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm install` | Install project and Electron dependencies |
+| `npm run dev` | Start the Vite development server on port `3000` |
+| `npm run build` | Build the production web bundle into `dist/` |
+| `npm run preview` | Preview the production web build locally |
+| `npm run test` | Run unit tests (`tsx --test src/utils/vault.test.ts`) |
+| `npm run lint` | Run TypeScript type checking (`tsc --noEmit`) |
+| `npm run electron:preview` | Build the web bundle and launch it inside Electron |
+| `npm run dist:win` | Package Windows NSIS installer and portable `.exe` into `release/` |
+| `npm run dist:win:portable` | Package only the standalone Windows portable `.exe` |
+| `npm run clean` | Delete build output folders (`dist/`, `release/`) |
+
+### Troubleshooting
+
+```bash
+# Fix peer dependency resolution errors
+npm install --legacy-peer-deps
+
+# Clean corrupted npm cache and reinstall from scratch (PowerShell)
+Remove-Item -Recurse -Force node_modules, dist, release -ErrorAction SilentlyContinue
+npm cache clean --force
+npm install
+
+# Clean corrupted npm cache and reinstall from scratch (Git Bash / macOS / Linux)
+rm -rf node_modules dist release
+npm cache clean --force
+npm install
+```
 
 ## Project Structure
 
