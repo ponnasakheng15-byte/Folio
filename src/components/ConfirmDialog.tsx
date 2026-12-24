@@ -31,7 +31,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+      className="animate-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4 backdrop-blur-[2px]"
       role="presentation"
       onClick={onCancel}
     >
@@ -41,19 +41,19 @@ export function ConfirmDialog({
         aria-labelledby="confirm-dialog-title"
         aria-describedby="confirm-dialog-desc"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-lg border border-[#34343c] bg-[#202024] p-5 shadow-2xl shadow-black/50"
+        className="animate-modal w-full max-w-sm rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 shadow-2xl shadow-black/40"
       >
-        <h2 id="confirm-dialog-title" className="text-base font-semibold text-[#f3f4f6]">
+        <h2 id="confirm-dialog-title" className="text-base font-semibold text-[var(--text-heading)]">
           {title}
         </h2>
-        <p id="confirm-dialog-desc" className="mt-2 text-sm leading-relaxed text-[#a1a3ab]">
+        <p id="confirm-dialog-desc" className="mt-2 text-sm leading-relaxed text-[var(--text-muted)]">
           {description}
         </p>
         <div className="mt-5 flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-md border border-[#34343c] bg-[#27272d] px-3.5 py-1.5 text-sm font-medium text-[#dcddde] transition-colors hover:bg-[#313138] focus-visible:outline-2 focus-visible:outline-[#7c3aed]"
+            className="rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-sm font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
           >
             Cancel
           </button>
@@ -61,10 +61,10 @@ export function ConfirmDialog({
             ref={confirmBtnRef}
             type="button"
             onClick={onConfirm}
-            className={`rounded-md px-3.5 py-1.5 text-sm font-medium text-white transition-colors focus-visible:outline-2 focus-visible:outline-[#a78bfa] ${
+            className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
               destructive
-                ? 'bg-[#dc2626] hover:bg-[#b91c1c]'
-                : 'bg-[#7c3aed] hover:bg-[#6d28d9]'
+                ? 'bg-[var(--danger)] text-white hover:bg-[var(--danger-hover)]'
+                : 'bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]'
             }`}
           >
             {confirmLabel}

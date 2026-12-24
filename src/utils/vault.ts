@@ -148,14 +148,15 @@ export function computeTagIndex(notes: Note[]): TagEntry[] {
 export function filterNotes(
   notes: Note[],
   query: string,
-  activeTag: string | null
+  activeTag: string | null,
+  noteTagsMap?: Map<string, string[]>
 ): Note[] {
   const q = query.trim().toLowerCase();
   const tagFilter = activeTag ? activeTag.trim().toLowerCase().replace(/^#/, '') : null;
 
   return notes.filter((note) => {
     if (tagFilter) {
-      const noteTags = extractTags(note.content);
+      const noteTags = noteTagsMap?.get(note.id) ?? extractTags(note.content);
       if (!noteTags.includes(tagFilter)) return false;
     }
     if (!q) return true;

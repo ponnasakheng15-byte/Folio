@@ -1,25 +1,52 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Maximize2,
-  Minus,
-  Plus,
-  Search,
-  X,
-} from 'lucide-react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Maximize2, Minus, Plus, Search, X } from 'lucide-react';
 import type { GraphEdge, GraphNode, GraphScope, Note } from '../types/vault';
 import { buildGraphData, stepForceLayout } from '../utils/graph';
 
 interface GraphViewProps {
   notes: Note[];
   activeNoteId: string | null;
+  themeKey: string;
   onOpenNoteById: (noteId: string) => void;
   onOpenWikiLink: (title: string) => void;
   onClose: () => void;
 }
 
-export function GraphView({
+interface GraphPalette {
+  grid: string;
+  edge: string;
+  edgeDim: string;
+  node: string;
+  nodeDim: string;
+  text: string;
+  textDim: string;
+  accent: string;
+  accentText: string;
+  heading: string;
+}
+
+function readGraphPalette(): GraphPalette {
+  const styles = getComputedStyle(document.documentElement);
+  const get = (name: string, fallback: string) =>
+    styles.getPropertyValue(name).trim() || fallback;
+  return {
+    grid: get('--graph-grid', 'rgba(255, 255, 255, 0.04)'),
+    edge: get('--graph-edge', 'rgba(148, 150, 162, 0.35)'),
+    edgeDim: get('--graph-edge-dim', 'rgba(90, 92, 102, 0.16)'),
+    node: get('--graph-node', '#c5c7d0'),
+    nodeDim: get('--graph-node-dim', 'rgba(140, 142, 154, 0.24)'),
+    text: get('--graph-text', '#c0c2cb'),
+    textDim: get('--graph-text-dim', 'rgba(160, 162, 172, 0.2)'),
+    accent: get('--accent', '#7c3aed'),
+    accentText: get('--accent-text', '#a78bfa'),
+    heading: get('--text-heading', '#f5f3ff'),
+  };
+}
+
+export const GraphView = memo(function GraphView({
   notes,
   activeNoteId,
+  themeKey,
   onOpenNoteById,
   onOpenWikiLink,
   onClose,
@@ -34,6 +61,7 @@ export function GraphView({
 
   const graphNodesRef = useRef<GraphNode[]>([]);
   const graphEdgesRef = useRef<GraphEdge[]>([]);
+  const paletteRef = useRef<GraphPalette>(readGraphPalette());
   const cameraRef = useRef({ x: 0, y: 0, zoom: 1 });
   const dragRef = useRef<{
     type: 'none' | 'node' | 'pan';
@@ -60,6 +88,14 @@ export function GraphView({
   activeNoteIdRef.current = activeNoteId;
   highlightQueryRef.current = highlightQuery;
 
+  useEffect(() => {
+    // Re-read computed CSS vars whenever the active theme changes
+    const raf = window.requestAnimationFrame(() => {
+      paletteRef.current = readGraphPalette();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [themeKey]);
+
   const stats = useMemo(() => {
     const data = buildGraphData(notes, scope, activeNoteId, showUnresolved);
     return {
@@ -75,7 +111,6 @@ export function GraphView({
     cameraRef.current = { x: 0, y: 0, zoom: 1 };
     alphaRef.current = 1;
 
-    // Pre-warm layout so nodes appear cleanly settled on first paint
     for (let i = 0; i < 65; i++) {
       stepForceLayout(graphNodesRef.current, graphEdgesRef.current, null, 1 - i / 90);
     }
@@ -113,6 +148,7 @@ export function GraphView({
       const nodes = graphNodesRef.current;
       const edges = graphEdgesRef.current;
       const cam = cameraRef.current;
+      const palette = paletteRef.current;
 
       if (alphaRef.current > 0.02 || dragRef.current.type === 'node') {
         const pinnedId = dragRef.current.type === 'node' ? dragRef.current.nodeId : null;
@@ -125,9 +161,11 @@ export function GraphView({
       // Subtle architectural dot grid background
       const gridSpacing = 32 * cam.zoom;
       if (gridSpacing >= 14) {
-        const offsetX = ((width / 2 + cam.x * cam.zoom) % gridSpacing + gridSpacing) % gridSpacing;
-        const offsetY = ((height / 2 + cam.y * cam.zoom) % gridSpacing + gridSpacing) % gridSpacing;
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.035)';
+        const offsetX =
+          (((width / 2 + cam.x * cam.zoom) % gridSpacing) + gridSpacing) % gridSpacing;
+        const offsetY =
+          (((height / 2 + cam.y * cam.zoom) % gridSpacing) + gridSpacing) % gridSpacing;
+        ctx.fillStyle = palette.grid;
         for (let gx = offsetX; gx < width; gx += gridSpacing) {
           for (let gy = offsetY; gy < height; gy += gridSpacing) {
             ctx.fillRect(gx, gy, 1.25, 1.25);
@@ -152,25 +190,26 @@ export function GraphView({
         }
       }
 
-      // Draw edges
       for (const edge of edges) {
         const a = nodeById.get(edge.source);
         const b = nodeById.get(edge.target);
         if (!a || !b) continue;
 
-        const isHighlighted = hoveredId && (edge.source === hoveredId || edge.target === hoveredId);
+        const isHighlighted =
+          hoveredId && (edge.source === hoveredId || edge.target === hoveredId);
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
 
         if (isHighlighted) {
-          ctx.strokeStyle = 'rgba(167, 139, 250, 0.9)';
+          ctx.strokeStyle = palette.accentText;
           ctx.lineWidth = 1.8 / cam.zoom;
         } else if (hoveredId) {
-          ctx.strokeStyle = 'rgba(90, 92, 102, 0.16)';
+          ctx.strokeStyle = palette.edgeDim;
           ctx.lineWidth = 1 / cam.zoom;
         } else {
-          ctx.strokeStyle = edge.exists ? 'rgba(148, 150, 162, 0.35)' : 'rgba(124, 58, 237, 0.28)';
+          ctx.strokeStyle = edge.exists ? palette.edge : palette.accentText;
+          ctx.globalAlpha = edge.exists ? 1 : 0.45;
           ctx.lineWidth = 1.15 / cam.zoom;
         }
 
@@ -180,50 +219,51 @@ export function GraphView({
           ctx.setLineDash([]);
         }
         ctx.stroke();
+        ctx.globalAlpha = 1;
       }
       ctx.setLineDash([]);
 
-      // Draw nodes and labels
       for (const node of nodes) {
         const isCurrent = node.noteId === activeNoteIdRef.current;
         const isHovered = node.id === hoveredId;
         const matchesQuery = q && node.title.toLowerCase().includes(q);
-        const isDimmed =
-          (hoveredId && !neighbors.has(node.id)) ||
-          (q && !matchesQuery);
+        const isDimmed = (hoveredId && !neighbors.has(node.id)) || (q && !matchesQuery);
 
         ctx.beginPath();
         ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
 
         if (isHovered || matchesQuery) {
-          ctx.fillStyle = '#a78bfa';
+          ctx.fillStyle = palette.accentText;
         } else if (isCurrent) {
-          ctx.fillStyle = '#7c3aed';
+          ctx.fillStyle = palette.accent;
         } else if (!node.exists) {
-          ctx.fillStyle = isDimmed ? 'rgba(110, 96, 158, 0.2)' : '#524973';
+          ctx.fillStyle = isDimmed ? palette.nodeDim : palette.accentText;
+          ctx.globalAlpha = isDimmed ? 0.5 : 0.55;
         } else {
-          ctx.fillStyle = isDimmed ? 'rgba(140, 142, 154, 0.25)' : '#c5c7d0';
+          ctx.fillStyle = isDimmed ? palette.nodeDim : palette.node;
         }
         ctx.fill();
+        ctx.globalAlpha = 1;
 
         if (isCurrent || isHovered) {
           ctx.beginPath();
           ctx.arc(node.x, node.y, node.radius + 3.5 / cam.zoom, 0, Math.PI * 2);
-          ctx.strokeStyle = isHovered ? 'rgba(196, 181, 253, 0.85)' : 'rgba(124, 58, 237, 0.7)';
+          ctx.strokeStyle = isHovered ? palette.accentText : palette.accent;
+          ctx.globalAlpha = 0.75;
           ctx.lineWidth = 1.5 / cam.zoom;
           ctx.stroke();
+          ctx.globalAlpha = 1;
         }
 
-        // Labels
         const fontSize = Math.max(10, Math.min(13, 12 / Math.sqrt(cam.zoom)));
         ctx.font = `${isCurrent || isHovered ? '600' : '400'} ${fontSize}px "DM Sans", sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.fillStyle = isDimmed
-          ? 'rgba(160, 162, 172, 0.2)'
+          ? palette.textDim
           : isHovered || isCurrent || matchesQuery
-            ? '#f5f3ff'
-            : '#c0c2cb';
+            ? palette.heading
+            : palette.text;
         ctx.fillText(node.title, node.x, node.y + node.radius + 6);
       }
 
@@ -283,7 +323,10 @@ export function GraphView({
     const rect = container.getBoundingClientRect();
     const spanX = Math.max(120, maxX - minX);
     const spanY = Math.max(120, maxY - minY);
-    const zoom = Math.max(0.45, Math.min(1.6, Math.min(rect.width / spanX, rect.height / spanY) * 0.78));
+    const zoom = Math.max(
+      0.45,
+      Math.min(1.6, Math.min(rect.width / spanX, rect.height / spanY) * 0.78)
+    );
     cameraRef.current = {
       x: -(minX + maxX) / 2,
       y: -(minY + maxY) / 2,
@@ -294,13 +337,13 @@ export function GraphView({
   return (
     <section
       aria-label="Interactive graph view"
-      className="relative flex h-full w-full flex-col bg-[#161618]"
+      className="animate-pane relative flex h-full w-full flex-col bg-[var(--graph-bg)] transition-colors duration-180"
     >
       {/* Top Graph Toolbar */}
-      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#2d2d2d] bg-[#1b1b1e] px-3 sm:px-4">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-header)] px-3 sm:px-4">
         <div className="flex min-w-0 items-center gap-3">
-          <h2 className="truncate text-sm font-semibold text-[#f1f2f5]">Graph View</h2>
-          <span className="hidden font-mono text-[11px] text-[#7f828d] tabular-nums sm:inline">
+          <h2 className="truncate text-sm font-semibold text-[var(--text-heading)]">Graph View</h2>
+          <span className="hidden font-mono text-[11px] text-[var(--text-muted)] tabular-nums sm:inline">
             {stats.nodes} nodes · {stats.edges} links
           </span>
         </div>
@@ -309,7 +352,7 @@ export function GraphView({
           <div className="relative hidden md:block">
             <Search
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-2 h-3.5 w-3.5 -translate-y-1/2 text-[#777a84]"
+              className="pointer-events-none absolute top-1/2 left-2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-faint)]"
             />
             <input
               type="search"
@@ -317,23 +360,23 @@ export function GraphView({
               onChange={(e) => setHighlightQuery(e.target.value)}
               placeholder="Highlight note..."
               aria-label="Highlight note in graph"
-              className="w-40 rounded-md border border-[#2d2d2d] bg-[#141416] py-1 pr-2.5 pl-7 text-xs text-[#e5e7eb] placeholder:text-[#6f727d] focus:border-[#7c3aed] focus:outline-none"
+              className="w-40 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-input)] py-1 pr-2.5 pl-7 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-faint)] focus:border-[var(--accent)] focus:outline-none"
             />
           </div>
 
           <div
             role="group"
             aria-label="Graph scope"
-            className="flex items-center rounded-md border border-[#2d2d2d] bg-[#141416] p-0.5"
+            className="flex items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-input)] p-0.5"
           >
             <button
               type="button"
               onClick={() => setScope('global')}
               aria-pressed={scope === 'global'}
-              className={`rounded px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`rounded px-2.5 py-1 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
                 scope === 'global'
-                  ? 'bg-[#2a2736] text-[#f3f2f8]'
-                  : 'text-[#8f9299] hover:text-[#dcddde]'
+                  ? 'bg-[var(--bg-active)] text-[var(--text-heading)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-heading)]'
               }`}
             >
               Global
@@ -342,10 +385,10 @@ export function GraphView({
               type="button"
               onClick={() => setScope('local')}
               aria-pressed={scope === 'local'}
-              className={`rounded px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`rounded px-2.5 py-1 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 ${
                 scope === 'local'
-                  ? 'bg-[#2a2736] text-[#f3f2f8]'
-                  : 'text-[#8f9299] hover:text-[#dcddde]'
+                  ? 'bg-[var(--bg-active)] text-[var(--text-heading)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-heading)]'
               }`}
             >
               Local
@@ -356,10 +399,10 @@ export function GraphView({
             type="button"
             onClick={() => setShowUnresolved((prev) => !prev)}
             aria-pressed={showUnresolved}
-            className={`hidden rounded-md border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 sm:inline-flex ${
+            className={`hidden rounded-md border px-2.5 py-1 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 sm:inline-flex ${
               showUnresolved
-                ? 'border-[#3e3852] bg-[#242030] text-[#c4b5fd]'
-                : 'border-[#2d2d2d] bg-[#202024] text-[#8f9299] hover:text-[#dcddde]'
+                ? 'border-[var(--accent)]/50 bg-[var(--bg-active)] text-[var(--accent-text)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-heading)]'
             }`}
           >
             Unresolved
@@ -369,7 +412,7 @@ export function GraphView({
             type="button"
             onClick={onClose}
             aria-label="Close graph view"
-            className="inline-flex items-center gap-1 rounded-md border border-[#2d2d2d] bg-[#222226] px-2.5 py-1 text-xs font-medium text-[#dcddde] transition-colors hover:bg-[#2c2c33] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-hover)] whitespace-nowrap shrink-0"
           >
             <X className="h-3.5 w-3.5" />
             <span>Done</span>
@@ -473,14 +516,14 @@ export function GraphView({
         />
 
         {/* Quiet Zoom Controls */}
-        <div className="absolute right-4 bottom-4 flex items-center gap-1 rounded-md border border-[#2d2d2d] bg-[#1e1e22]/95 p-1">
+        <div className="absolute right-4 bottom-4 flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 p-1">
           <button
             type="button"
             onClick={() => {
               cameraRef.current.zoom = Math.max(0.35, cameraRef.current.zoom * 0.85);
             }}
             aria-label="Zoom out"
-            className="rounded p-1.5 text-[#a1a3ab] hover:bg-[#2a2a30] hover:text-[#f3f4f6]"
+            className="rounded p-1.5 text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]"
           >
             <Minus className="h-3.5 w-3.5" />
           </button>
@@ -489,7 +532,7 @@ export function GraphView({
             onClick={fitToView}
             aria-label="Fit graph to view"
             title="Fit to view"
-            className="rounded p-1.5 text-[#a1a3ab] hover:bg-[#2a2a30] hover:text-[#f3f4f6]"
+            className="rounded p-1.5 text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]"
           >
             <Maximize2 className="h-3.5 w-3.5" />
           </button>
@@ -499,16 +542,17 @@ export function GraphView({
               cameraRef.current.zoom = Math.min(2.8, cameraRef.current.zoom * 1.18);
             }}
             aria-label="Zoom in"
-            className="rounded p-1.5 text-[#a1a3ab] hover:bg-[#2a2a30] hover:text-[#f3f4f6]"
+            className="rounded p-1.5 text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]"
           >
             <Plus className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        {/* Minimal legend / hover readout */}
-        <div className="pointer-events-none absolute bottom-4 left-4 text-xs text-[#8f9299]">
+        <div className="pointer-events-none absolute bottom-4 left-4 text-xs text-[var(--text-muted)]">
           {hoveredTitle ? (
-            <span className="text-[#ddd6fe]">Click to open &ldquo;{hoveredTitle}&rdquo;</span>
+            <span className="text-[var(--accent-text)]">
+              Click to open &ldquo;{hoveredTitle}&rdquo;
+            </span>
           ) : (
             <span>Click a node to open · Drag to rearrange · Scroll to zoom</span>
           )}
@@ -516,4 +560,4 @@ export function GraphView({
       </div>
     </section>
   );
-}
+});

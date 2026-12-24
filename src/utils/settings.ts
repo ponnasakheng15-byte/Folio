@@ -1,0 +1,163 @@
+import type { AppSettings, FontChoice } from '../types/settings';
+import { normalizeHexColor } from './themes';
+
+export const SETTINGS_STORAGE_KEY = 'folio-settings-v1';
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  activeThemeId: 'obsidian-dark',
+  customDraft: {
+    background: '#1a1b26',
+    sidebar: '#16161e',
+    text: '#c0caf5',
+    accent: '#7aa2f7',
+  },
+  savedCustomThemes: [],
+  uiFontFamily: 'sans',
+  uiCustomFont: '',
+  editorFontFamily: 'sans',
+  editorCustomFont: '',
+  baseFontSize: 15,
+  lineHeight: 1.68,
+  lineWidthMode: 'readable',
+};
+
+const SAFE_FONT_NAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9\s-]{0,48}$/;
+
+export function sanitizeFontName(input: string): string {
+  const cleaned = input.trim().replace(/\s+/g, ' ');
+  return SAFE_FONT_NAME_REGEX.test(cleaned) ? cleaned : '';
+}
+
+export function resolveFontCss(choice: FontChoice, customFontName: string, isEditor = false): string {
+  switch (choice) {
+    case 'serif':
+      return '"Lora", "Georgia", "Times New Roman", serif';
+    case 'mono':
+      return '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+    case 'custom': {
+      const safe = sanitizeFontName(customFontName);
+      if (safe) {
+        return `"${safe}", "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      }
+      return isEditor
+        ? '"DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+        : '"DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    }
+    case 'sans':
+    default:
+      return '"DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  }
+}
+
+export function buildGoogleFontUrl(fontName: string): string | null {
+  const safe = sanitizeFontName(fontName);
+  if (!safe) return null;
+  const encoded = encodeURIComponent(safe).replace(/%20/g, '+');
+  return `https://fonts.googleapis.com/css2?family=${encoded}:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap`;
+}
+
+export function ensureGoogleFontLoaded(fontName: string): void {
+  if (typeof document === 'undefined') return;
+  const safe = sanitizeFontName(fontName);
+  if (!safe) return;
+  const id = `folio-gfont-${safe.toLowerCase().replace(/\s+/g, '-')}`;
+  if (document.getElementById(id)) return;
+  const href = buildGoogleFontUrl(safe);
+  if (!href) return;
+  const link = document.createElement('link');
+  link.id = id;
+  link.rel = 'stylesheet';
+  link.href = href;
+  document.head.appendChild(link);
+}
+
+export function applyTypographyToDocument(settings: AppSettings): void {
+  const root = document.documentElement;
+  const uiFont = resolveFontCss(settings.uiFontFamily, settings.uiCustomFont, false);
+  const editorFont = resolveFontCss(settings.editorFontFamily, settings.editorCustomFont, true);
+
+  root.style.setProperty('--font-ui', uiFont);
+  root.style.setProperty('--font-editor', editorFont);
+  root.style.setProperty('--editor-font-size', `${Math.max(12, Math.min(22, settings.baseFontSize))}px`);
+  root.style.setProperty('--editor-line-height', String(Math.max(1.2, Math.min(2.0, settings.lineHeight))));
+  root.style.setProperty('--editor-max-width', settings.lineWidthMode === 'full' ? '100%' : '72ch');
+
+  if (settings.uiFontFamily === 'serif' || settings.editorFontFamily === 'serif') {
+    ensureGoogleFontLoaded('Lora');
+  }
+  if (settings.uiFontFamily === 'custom' && settings.uiCustomFont) {
+    ensureGoogleFontLoaded(settings.uiCustomFont);
+  }
+  if (settings.editorFontFamily === 'custom' && settings.editorCustomFont) {
+    ensureGoogleFontLoaded(settings.editorCustomFont);
+  }
+}
+
+export function parseSettings(raw: unknown): AppSettings {
+  if (!raw || typeof raw !== 'object') return DEFAULT_SETTINGS;
+  const s = raw as Partial<AppSettings>;
+
+  const validFont = (v: unknown): FontChoice =>
+    v === 'sans' || v === 'serif' || v === 'mono' || v === 'custom' ? v : 'sans';
+
+  const customDraft = s.customDraft && typeof s.customDraft === 'object'
+    ? {
+        background: normalizeHexColor(String(s.customDraft.background ?? ''), DEFAULT_SETTINGS.customDraft.background),
+        sidebar: normalizeHexColor(String(s.customDraft.sidebar ?? ''), DEFAULT_SETTINGS.customDraft.sidebar),
+        text: normalizeHexColor(String(s.customDraft.text ?? ''), DEFAULT_SETTINGS.customDraft.text),
+        accent: normalizeHexColor(String(s.customDraft.accent ?? ''), DEFAULT_SETTINGS.customDraft.accent),
+      }
+    : DEFAULT_SETTINGS.customDraft;
+
+  const savedCustomThemes = Array.isArray(s.savedCustomThemes)
+    ? s.savedCustomThemes
+        .filter(
+          (item): item is NonNullable<AppSettings['savedCustomThemes']>[number] =>
+            Boolean(item) &&
+            typeof item.id === 'string' &&
+            typeof item.name === 'string' &&
+            Boolean(item.palette) &&
+            typeof item.palette === 'object'
+        )
+        .map((item) => ({
+          id: item.id,
+          name: item.name.trim().slice(0, 40) || 'Custom Theme',
+          createdAt: typeof item.createdAt === 'number' ? item.createdAt : Date.now(),
+          palette: {
+            background: normalizeHexColor(item.palette.background, DEFAULT_SETTINGS.customDraft.background),
+            sidebar: normalizeHexColor(item.palette.sidebar, DEFAULT_SETTINGS.customDraft.sidebar),
+            text: normalizeHexColor(item.palette.text, DEFAULT_SETTINGS.customDraft.text),
+            accent: normalizeHexColor(item.palette.accent, DEFAULT_SETTINGS.customDraft.accent),
+          },
+        }))
+    : [];
+
+  return {
+    activeThemeId: typeof s.activeThemeId === 'string' ? s.activeThemeId : DEFAULT_SETTINGS.activeThemeId,
+    customDraft,
+    savedCustomThemes,
+    uiFontFamily: validFont(s.uiFontFamily),
+    uiCustomFont: typeof s.uiCustomFont === 'string' ? s.uiCustomFont : '',
+    editorFontFamily: validFont(s.editorFontFamily),
+    editorCustomFont: typeof s.editorCustomFont === 'string' ? s.editorCustomFont : '',
+    baseFontSize:
+      typeof s.baseFontSize === 'number' && Number.isFinite(s.baseFontSize)
+        ? Math.max(12, Math.min(22, Math.round(s.baseFontSize)))
+        : DEFAULT_SETTINGS.baseFontSize,
+    lineHeight:
+      typeof s.lineHeight === 'number' && Number.isFinite(s.lineHeight)
+        ? Math.max(1.2, Math.min(2.0, Number(s.lineHeight.toFixed(2))))
+        : DEFAULT_SETTINGS.lineHeight,
+    lineWidthMode: s.lineWidthMode === 'full' ? 'full' : 'readable',
+  };
+}
+
+export function loadInitialSettings(): AppSettings {
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return DEFAULT_SETTINGS;
+    return parseSettings(JSON.parse(raw));
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}

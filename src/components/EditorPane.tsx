@@ -1,4 +1,5 @@
 import {
+  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
@@ -21,8 +22,10 @@ import {
   PanelLeft,
   PanelRight,
   PenLine,
+  Settings,
 } from 'lucide-react';
 import type { EditorMode, Folder, Note, WikiAutocompleteMatch } from '../types/vault';
+import type { LineWidthMode } from '../types/settings';
 import { countWords, toggleTaskCheckboxLine } from '../utils/markdown';
 import {
   applyWikiAutocomplete,
@@ -36,12 +39,14 @@ interface EditorPaneProps {
   notes: Note[];
   folders: Folder[];
   editorMode: EditorMode;
+  lineWidthMode: LineWidthMode;
   leftSidebarOpen: boolean;
   rightSidebarOpen: boolean;
   graphOpen: boolean;
   onToggleLeftSidebar: () => void;
   onToggleRightSidebar: () => void;
   onToggleGraph: () => void;
+  onOpenSettings: () => void;
   onChangeMode: (mode: EditorMode) => void;
   onUpdateTitle: (noteId: string, newTitle: string) => void;
   onUpdateContent: (noteId: string, newContent: string) => void;
@@ -56,12 +61,14 @@ export function EditorPane({
   notes,
   folders,
   editorMode,
+  lineWidthMode,
   leftSidebarOpen,
   rightSidebarOpen,
   graphOpen,
   onToggleLeftSidebar,
   onToggleRightSidebar,
   onToggleGraph,
+  onOpenSettings,
   onChangeMode,
   onUpdateTitle,
   onUpdateContent,
@@ -75,6 +82,9 @@ export function EditorPane({
   const [cursorIndex, setCursorIndex] = useState(0);
   const [autocomplete, setAutocomplete] = useState<WikiAutocompleteMatch | null>(null);
   const [selectedSuggestionIdx, setSelectedSuggestionIdx] = useState(0);
+
+  // Defer heavy preview parsing & word count so typing stays instantaneous on large notes
+  const deferredContent = useDeferredValue(note?.content ?? '');
 
   useEffect(() => {
     setTitleDraft(note?.title ?? '');
@@ -92,7 +102,7 @@ export function EditorPane({
     return folders.find((f) => f.id === note.folderId)?.name ?? null;
   }, [folders, note?.folderId]);
 
-  const wordCount = useMemo(() => (note ? countWords(note.content) : 0), [note]);
+  const wordCount = useMemo(() => countWords(deferredContent), [deferredContent]);
 
   const suggestions = useMemo(() => {
     if (!autocomplete || !note) return [];
@@ -180,7 +190,6 @@ export function EditorPane({
       }
     }
 
-    // Indent with Tab inside editor
     if (e.key === 'Tab' && note) {
       e.preventDefault();
       const el = e.currentTarget;
@@ -226,19 +235,19 @@ export function EditorPane({
   };
 
   return (
-    <main className="flex h-full min-w-0 flex-1 flex-col bg-[#1e1e1e]">
+    <main className="flex h-full min-w-0 flex-1 flex-col bg-[var(--bg-canvas)] transition-colors duration-180">
       {/* Top Toolbar */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#2d2d2d] bg-[#1b1b1e] px-2.5 sm:px-3.5">
+      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-header)] px-2.5 sm:px-3.5 transition-colors duration-180">
         <div className="flex min-w-0 items-center gap-1.5">
           <button
             type="button"
             onClick={onToggleLeftSidebar}
             aria-label={leftSidebarOpen ? 'Collapse file explorer' : 'Expand file explorer'}
             title="Toggle left sidebar (Ctrl/Cmd + \)"
-            className={`rounded-md p-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-[#7c3aed] ${
+            className={`rounded-md p-1.5 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
               leftSidebarOpen
-                ? 'text-[#dcddde] hover:bg-[#27272b]'
-                : 'text-[#8f9299] hover:bg-[#27272b] hover:text-[#dcddde]'
+                ? 'text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]'
             }`}
           >
             <PanelLeft className="h-4 w-4" />
@@ -248,13 +257,15 @@ export function EditorPane({
             <div className="flex min-w-0 items-center gap-1.5 text-[13px]">
               {folderName && (
                 <>
-                  <span className="hidden truncate text-[#7f828d] sm:inline">{folderName}</span>
-                  <span aria-hidden="true" className="hidden text-[#555863] sm:inline">
+                  <span className="hidden truncate text-[var(--text-muted)] sm:inline">
+                    {folderName}
+                  </span>
+                  <span aria-hidden="true" className="hidden text-[var(--text-faint)] sm:inline">
                     /
                   </span>
                 </>
               )}
-              <span className="truncate font-medium text-[#e5e7eb]">{note.title}</span>
+              <span className="truncate font-medium text-[var(--text-heading)]">{note.title}</span>
             </div>
           )}
         </div>
@@ -264,7 +275,7 @@ export function EditorPane({
           <div
             role="group"
             aria-label="Editor view mode"
-            className="flex items-center rounded-md border border-[#2d2d2d] bg-[#141416] p-0.5"
+            className="flex items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-input)] p-0.5"
           >
             <button
               type="button"
@@ -272,12 +283,12 @@ export function EditorPane({
               aria-label="Write mode"
               aria-pressed={(editorMode === 'write' || editorMode === 'split') && !graphOpen}
               title="Write mode"
-              className={`flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#7c3aed] ${
+              className={`flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
                 editorMode === 'write' && !graphOpen
-                  ? 'bg-[#2a2736] text-[#f3f2f8]'
+                  ? 'bg-[var(--bg-active)] text-[var(--text-heading)]'
                   : editorMode === 'split' && !graphOpen
-                    ? 'bg-[#2a2736] text-[#f3f2f8] sm:bg-transparent sm:text-[#92959f] sm:hover:text-[#dcddde]'
-                    : 'text-[#92959f] hover:text-[#dcddde]'
+                    ? 'bg-[var(--bg-active)] text-[var(--text-heading)] sm:bg-transparent sm:text-[var(--text-muted)] sm:hover:text-[var(--text-heading)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-heading)]'
               }`}
             >
               <PenLine className="h-3.5 w-3.5" />
@@ -289,10 +300,10 @@ export function EditorPane({
               aria-label="Split mode"
               aria-pressed={editorMode === 'split' && !graphOpen}
               title="Split side-by-side mode"
-              className={`hidden items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors sm:flex whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#7c3aed] ${
+              className={`hidden items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors duration-150 sm:flex whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
                 editorMode === 'split' && !graphOpen
-                  ? 'bg-[#2a2736] text-[#f3f2f8]'
-                  : 'text-[#92959f] hover:text-[#dcddde]'
+                  ? 'bg-[var(--bg-active)] text-[var(--text-heading)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-heading)]'
               }`}
             >
               <Columns2 className="h-3.5 w-3.5" />
@@ -304,10 +315,10 @@ export function EditorPane({
               aria-label="Preview mode"
               aria-pressed={editorMode === 'preview' && !graphOpen}
               title="Preview mode"
-              className={`flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#7c3aed] ${
+              className={`flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
                 editorMode === 'preview' && !graphOpen
-                  ? 'bg-[#2a2736] text-[#f3f2f8]'
-                  : 'text-[#92959f] hover:text-[#dcddde]'
+                  ? 'bg-[var(--bg-active)] text-[var(--text-heading)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-heading)]'
               }`}
             >
               <Eye className="h-3.5 w-3.5" />
@@ -321,10 +332,10 @@ export function EditorPane({
             aria-pressed={graphOpen}
             aria-label="Toggle Graph View"
             title="Graph View (Ctrl/Cmd + G)"
-            className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[#7c3aed] ${
+            className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
               graphOpen
-                ? 'border-[#7c3aed] bg-[#7c3aed] text-white'
-                : 'border-[#2d2d2d] bg-[#222226] text-[#c8cad1] hover:bg-[#2b2b31] hover:text-[#f3f4f6]'
+                ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]'
             }`}
           >
             <Network className="h-3.5 w-3.5" />
@@ -337,7 +348,7 @@ export function EditorPane({
               onClick={onExportCurrent}
               aria-label={`Export "${note.title}" as Markdown`}
               title="Export current note (.md)"
-              className="rounded-md p-1.5 text-[#9fa2ab] transition-colors hover:bg-[#27272b] hover:text-[#f3f4f6] focus-visible:outline-2 focus-visible:outline-[#7c3aed]"
+              className="rounded-md p-1.5 text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
             >
               <Download className="h-4 w-4" />
             </button>
@@ -345,13 +356,23 @@ export function EditorPane({
 
           <button
             type="button"
+            onClick={onOpenSettings}
+            aria-label="Settings"
+            title="Settings (Ctrl/Cmd + ,)"
+            className="rounded-md p-1.5 text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+          >
+            <Settings className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
             onClick={onToggleRightSidebar}
             aria-label={rightSidebarOpen ? 'Collapse connections panel' : 'Expand connections panel'}
             title="Toggle connections panel"
-            className={`rounded-md p-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-[#7c3aed] ${
+            className={`rounded-md p-1.5 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
               rightSidebarOpen
-                ? 'text-[#dcddde] hover:bg-[#27272b]'
-                : 'text-[#8f9299] hover:bg-[#27272b] hover:text-[#dcddde]'
+                ? 'text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
+                : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]'
             }`}
           >
             <PanelRight className="h-4 w-4" />
@@ -362,15 +383,15 @@ export function EditorPane({
       {/* Content Area */}
       {!note ? (
         <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-          <FileText className="mb-3 h-10 w-10 text-[#454751]" />
-          <h1 className="text-lg font-medium text-[#dcddde]">No note selected</h1>
-          <p className="mt-1.5 max-w-sm text-sm text-[#8f9299]">
+          <FileText className="mb-3 h-10 w-10 text-[var(--text-faint)]" />
+          <h1 className="text-lg font-medium text-[var(--text-heading)]">No note selected</h1>
+          <p className="mt-1.5 max-w-sm text-sm text-[var(--text-muted)]">
             Pick a note from the file explorer or create a new Markdown note to start writing.
           </p>
           <button
             type="button"
             onClick={onCreateNote}
-            className="mt-5 inline-flex items-center gap-2 rounded-md bg-[#7c3aed] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#6d28d9] focus-visible:outline-2 focus-visible:outline-[#a78bfa]"
+            className="mt-5 inline-flex items-center gap-2 rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-fg)] transition-colors duration-150 hover:bg-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
           >
             <FilePlus2 className="h-4 w-4" />
             <span>New Note</span>
@@ -379,7 +400,7 @@ export function EditorPane({
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
           {/* Note Title & Quiet Formatting Bar */}
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#252528] bg-[#1e1e1e] px-5 py-2.5 sm:px-7">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-5 py-2.5 sm:px-7 transition-colors duration-180">
             <input
               type="text"
               value={titleDraft}
@@ -393,7 +414,7 @@ export function EditorPane({
               }}
               placeholder="Note title"
               aria-label="Note title"
-              className="min-w-0 flex-1 bg-transparent text-lg font-semibold tracking-tight text-[#f3f4f6] placeholder:text-[#5c5f68] focus:outline-none"
+              className="min-w-0 flex-1 bg-transparent text-lg font-semibold tracking-tight text-[var(--text-heading)] placeholder:text-[var(--text-faint)] focus:outline-none"
             />
 
             <div className="flex items-center gap-3">
@@ -404,7 +425,7 @@ export function EditorPane({
                     onClick={() => applyWrapSnippet('**', '**', 'bold text')}
                     aria-label="Insert bold formatting"
                     title="Bold"
-                    className="rounded p-1.5 text-[#8f9299] hover:bg-[#2a2a30] hover:text-[#e5e7eb]"
+                    className="rounded p-1.5 text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]"
                   >
                     <Bold className="h-3.5 w-3.5" />
                   </button>
@@ -413,7 +434,7 @@ export function EditorPane({
                     onClick={() => applyWrapSnippet('*', '*', 'italic text')}
                     aria-label="Insert italic formatting"
                     title="Italic"
-                    className="rounded p-1.5 text-[#8f9299] hover:bg-[#2a2a30] hover:text-[#e5e7eb]"
+                    className="rounded p-1.5 text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]"
                   >
                     <Italic className="h-3.5 w-3.5" />
                   </button>
@@ -422,7 +443,7 @@ export function EditorPane({
                     onClick={() => applyWrapSnippet('`', '`', 'code')}
                     aria-label="Insert inline code"
                     title="Inline code"
-                    className="rounded p-1.5 text-[#8f9299] hover:bg-[#2a2a30] hover:text-[#e5e7eb]"
+                    className="rounded p-1.5 text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]"
                   >
                     <Code2 className="h-3.5 w-3.5" />
                   </button>
@@ -431,7 +452,7 @@ export function EditorPane({
                     onClick={() => applyWrapSnippet('- [ ] ', '', 'Task item')}
                     aria-label="Insert task checkbox"
                     title="Task checkbox"
-                    className="rounded p-1.5 text-[#8f9299] hover:bg-[#2a2a30] hover:text-[#e5e7eb]"
+                    className="rounded p-1.5 text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]"
                   >
                     <ListChecks className="h-3.5 w-3.5" />
                   </button>
@@ -440,14 +461,14 @@ export function EditorPane({
                     onClick={() => applyWrapSnippet('[[', '', '')}
                     aria-label="Insert wiki-link"
                     title="Insert [[wiki-link]]"
-                    className="rounded p-1.5 text-[#8f9299] hover:bg-[#2a2a30] hover:text-[#a78bfa]"
+                    className="rounded p-1.5 text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--accent-text)]"
                   >
                     <Link2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
               )}
 
-              <span className="font-mono text-[11px] text-[#787b86] tabular-nums whitespace-nowrap">
+              <span className="font-mono text-[11px] text-[var(--text-faint)] tabular-nums whitespace-nowrap">
                 {wordCount} {wordCount === 1 ? 'word' : 'words'}
               </span>
             </div>
@@ -457,41 +478,52 @@ export function EditorPane({
           <div className="flex min-h-0 flex-1 overflow-hidden">
             {editorMode !== 'preview' && (
               <div
-                className={`relative flex min-h-0 flex-col ${
-                  editorMode === 'split' ? 'w-full border-r border-[#2d2d2d] sm:w-1/2' : 'w-full'
+                key={`write-${editorMode}`}
+                className={`animate-pane relative flex min-h-0 flex-col ${
+                  editorMode === 'split'
+                    ? 'w-full border-r border-[var(--border-subtle)] sm:w-1/2'
+                    : 'w-full'
                 }`}
               >
-                <textarea
-                  ref={textareaRef}
-                  value={note.content}
-                  onChange={(e) => {
-                    onUpdateContent(note.id, e.target.value);
-                    syncAutocomplete(e.target.value, e.target.selectionStart);
-                  }}
-                  onClick={handleCursorEvent}
-                  onKeyUp={(e) => {
-                    if (
-                      ['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'].includes(e.key)
-                    ) {
-                      return;
-                    }
-                    handleCursorEvent(e);
-                  }}
-                  onKeyDown={handleEditorKeyDown}
-                  spellCheck={false}
-                  placeholder="Write Markdown here... Type [[ to link a note or # for tags."
-                  aria-label="Markdown editor"
-                  className="h-full w-full flex-1 resize-none overflow-y-auto bg-[#1e1e1e] px-5 py-6 font-mono text-[13.5px] leading-[1.75] text-[#dcddde] placeholder:text-[#636670] focus:outline-none sm:px-7"
-                />
+                <div className="flex min-h-0 flex-1 justify-center overflow-y-auto bg-[var(--bg-canvas)]">
+                  <textarea
+                    ref={textareaRef}
+                    value={note.content}
+                    onChange={(e) => {
+                      onUpdateContent(note.id, e.target.value);
+                      syncAutocomplete(e.target.value, e.target.selectionStart);
+                    }}
+                    onClick={handleCursorEvent}
+                    onKeyUp={(e) => {
+                      if (
+                        ['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'].includes(e.key)
+                      ) {
+                        return;
+                      }
+                      handleCursorEvent(e);
+                    }}
+                    onKeyDown={handleEditorKeyDown}
+                    spellCheck={false}
+                    placeholder="Write Markdown here... Type [[ to link a note or # for tags."
+                    aria-label="Markdown editor"
+                    style={{
+                      maxWidth:
+                        editorMode === 'write' && lineWidthMode === 'readable'
+                          ? 'var(--editor-max-width)'
+                          : '100%',
+                    }}
+                    className="editor-input h-full w-full flex-1 resize-none bg-transparent px-5 py-6 text-[var(--text-primary)] placeholder:text-[var(--text-faint)] focus:outline-none sm:px-7"
+                  />
+                </div>
 
                 {/* Wiki-link Autocomplete Dropdown */}
                 {autocomplete && suggestions.length > 0 && (
                   <div
                     role="listbox"
                     aria-label="Link to note"
-                    className="absolute bottom-4 left-5 z-30 w-72 max-w-[calc(100%-2.5rem)] overflow-hidden rounded-lg border border-[#3a3a42] bg-[#232328] shadow-xl shadow-black/45 sm:left-7"
+                    className="animate-modal absolute bottom-4 left-5 z-30 w-72 max-w-[calc(100%-2.5rem)] overflow-hidden rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] shadow-xl shadow-black/35 sm:left-7"
                   >
-                    <div className="flex items-center justify-between border-b border-[#2f2f36] px-3 py-1.5 text-[11px] text-[#8f9299]">
+                    <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3 py-1.5 text-[11px] text-[var(--text-muted)]">
                       <span>Link to note</span>
                       <span className="font-mono">Enter</span>
                     </div>
@@ -509,15 +541,15 @@ export function EditorPane({
                               insertSuggestion(suggestion.title);
                             }}
                             onMouseEnter={() => setSelectedSuggestionIdx(idx)}
-                            className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors ${
+                            className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors duration-100 ${
                               active
-                                ? 'bg-[#7c3aed]/25 text-[#f3f2f8]'
-                                : 'text-[#c8cad1] hover:bg-[#2c2c33]'
+                                ? 'bg-[var(--accent-soft)] text-[var(--text-heading)]'
+                                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
                             }`}
                           >
                             <span className="truncate">{suggestion.title}</span>
                             {suggestion.isNew && (
-                              <span className="shrink-0 font-mono text-[11px] text-[#a78bfa]">
+                              <span className="shrink-0 font-mono text-[11px] text-[var(--accent-text)]">
                                 create
                               </span>
                             )}
@@ -532,12 +564,13 @@ export function EditorPane({
 
             {(editorMode === 'preview' || editorMode === 'split') && (
               <div
-                className={`min-h-0 flex-1 overflow-y-auto bg-[#1e1e1e] px-5 py-6 sm:px-8 ${
+                key={`preview-${editorMode}`}
+                className={`animate-pane min-h-0 flex-1 overflow-y-auto bg-[var(--bg-canvas)] px-5 py-6 sm:px-8 ${
                   editorMode === 'split' ? 'hidden sm:block sm:w-1/2' : 'w-full'
                 }`}
               >
                 <MarkdownPreview
-                  content={note.content}
+                  content={deferredContent}
                   existingTitles={existingTitles}
                   onOpenWikiLink={onOpenWikiLink}
                   onSelectTag={onSelectTag}
