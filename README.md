@@ -81,9 +81,55 @@ Core Markdown parsing, wiki-link/tag extraction, backlinks, autocomplete, rename
 npx tsx --test src/utils/vault.test.ts
 ```
 
+## Download Windows App (`.exe`)
+
+Users can download the packaged Windows desktop builds from the repository's **Releases** page:
+
+- **`Folio-Setup-1.0.0-x64.exe`** — Standard Windows installer (adds Start Menu & desktop shortcuts and uninstaller)
+- **`Folio-Portable-1.0.0-x64.exe`** — Standalone portable executable (runs directly without installation)
+
+### How Releases Are Built on GitHub
+
+This repository includes an automated GitHub Actions workflow (`.github/workflows/release-windows.yml`) that builds both `.exe` files on `windows-latest`:
+
+1. **Tag a release** (recommended):
+   ```bash
+   git tag v1.0.0
+   git push origin v1.0.0
+   ```
+   GitHub Actions automatically runs tests, type-checks, builds the Vite bundle, packages both `.exe` files with `electron-builder`, and publishes them to the **Releases** page.
+2. **Or run manually**: Open the **Actions** tab → **Build Windows Installer (.exe)** → **Run workflow** (optionally toggle **Attach built `.exe` files to a GitHub Release?** to `true`).
+
+### Build the `.exe` Locally
+
+On Windows (with Node.js 22+ installed):
+
+```bash
+npm install
+npm run dist:win           # Builds both NSIS installer & portable .exe into release/
+npm run dist:win:portable  # Builds only the portable .exe
+```
+
+To preview the desktop Electron shell locally after building:
+
+```bash
+npm run electron:preview
+```
+
+> **Note:** Unsigned `.exe` builds trigger Windows SmartScreen on first launch. Click **More info → Run anyway** to open the app, or configure Windows code signing secrets in GitHub Actions for signed releases.
+
 ## Project Structure
 
 ```text
+├── .github/workflows/
+│   └── release-windows.yml     # Automated Windows .exe build & GitHub Release workflow
+├── build/
+│   ├── icon.ico                # Multi-size Windows application icon
+│   └── icon.png                # 256x256 desktop icon
+├── electron/
+│   ├── main.cjs                # Sandboxed Electron main process & native Save dialog
+│   └── preload.cjs             # Minimal contextBridge API for desktop exports
+├── electron-builder.yml        # NSIS installer + portable .exe packaging config
 ├── index.html                  # App metadata and fonts (DM Sans, JetBrains Mono)
 ├── src/
 │   ├── App.tsx                 # Workspace state, shortcuts, persistence, and exports
@@ -99,18 +145,20 @@ npx tsx --test src/utils/vault.test.ts
 │   ├── data/
 │   │   └── seed.ts             # Initial sample notes and storage key
 │   ├── types/
+│   │   ├── electron.d.ts       # Optional desktop bridge types
 │   │   └── vault.ts            # Shared TypeScript interfaces
 │   └── utils/
 │       ├── graph.ts            # Graph builder and force-directed layout physics
 │       ├── markdown.ts         # Markdown block/inline parser, link & tag extractors
 │       ├── vault.ts            # Backlinks, search, autocomplete, rename, export helpers
 │       └── vault.test.ts       # Unit tests for core logic
-└── vite.config.ts
+└── vite.config.ts              # Configured with base: './' for Electron file:// loading
 ```
 
 ## Data Privacy & Security Notes
 
-- All note data stays in your browser's `localStorage` and is never sent to a server.
+- All note data stays in your local `localStorage` (browser storage in web mode, Chromium `userData` storage in the desktop app) and is never sent to a server.
+- In desktop mode, Electron runs with `nodeIntegration: false`, `contextIsolation: true`, and `sandbox: true`, restricts external navigation to safe protocols opened in the default browser, and uses native OS Save dialogs when exporting `.md` files.
 - Markdown previews are rendered directly to React elements rather than injecting raw HTML, and external link URLs are restricted to safe protocols (`http:`, `https:`, `mailto:`, `#`, `/`).
 
 ## License

@@ -63,7 +63,11 @@ function loadInitialVault(): VaultState {
   }
 }
 
-function triggerDownload(filename: string, content: string) {
+async function saveMarkdownFile(filename: string, content: string): Promise<{ saved: boolean; filename: string }> {
+  if (window.folioDesktop?.isDesktop) {
+    const result = await window.folioDesktop.saveMarkdown(filename, content);
+    return { saved: result.saved, filename: result.filename ?? filename };
+  }
   const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -73,6 +77,7 @@ function triggerDownload(filename: string, content: string) {
   anchor.click();
   document.body.removeChild(anchor);
   URL.revokeObjectURL(url);
+  return { saved: true, filename };
 }
 
 export default function App() {
@@ -309,8 +314,9 @@ export default function App() {
   const handleExportCurrent = useCallback(() => {
     if (!activeNote) return;
     const filename = `${sanitizeFilename(activeNote.title)}.md`;
-    triggerDownload(filename, activeNote.content);
-    showToast(`Exported ${filename}`);
+    void saveMarkdownFile(filename, activeNote.content).then((result) => {
+      if (result.saved) showToast(`Exported ${result.filename}`);
+    });
   }, [activeNote, showToast]);
 
   const handleExportAll = useCallback(() => {
@@ -319,8 +325,9 @@ export default function App() {
       return;
     }
     const combined = formatVaultAsCombinedMarkdown(vault.notes, vault.folders);
-    triggerDownload('folio-vault-export.md', combined);
-    showToast(`Exported ${vault.notes.length} notes`);
+    void saveMarkdownFile('folio-vault-export.md', combined).then((result) => {
+      if (result.saved) showToast(`Exported ${vault.notes.length} notes`);
+    });
   }, [vault.notes, vault.folders, showToast]);
 
   const confirmDialogAction = useCallback(() => {
