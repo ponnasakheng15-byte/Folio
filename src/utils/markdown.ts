@@ -10,6 +10,8 @@ export type InlineToken =
   | { type: 'bold'; children: InlineToken[] }
   | { type: 'italic'; children: InlineToken[] }
   | { type: 'strike'; children: InlineToken[] }
+  | { type: 'highlight'; children: InlineToken[] }
+  | { type: 'styled'; styleKind: 'color' | 'bg'; color: string; children: InlineToken[] }
   | { type: 'code'; value: string }
   | { type: 'wikilink'; target: string; alias: string }
   | { type: 'tag'; tag: string }
@@ -219,6 +221,49 @@ export function parseInline(text: string): InlineToken[] {
         flushBuffer();
         tokens.push({ type: 'strike', children: parseInline(text.slice(i + 2, end)) });
         i = end + 2;
+        continue;
+      }
+    }
+
+    // 5b. Obsidian highlight (==text==)
+    if (text[i] === '=' && text[i + 1] === '=') {
+      const end = text.indexOf('==', i + 2);
+      if (end > i + 2) {
+        flushBuffer();
+        tokens.push({ type: 'highlight', children: parseInline(text.slice(i + 2, end)) });
+        i = end + 2;
+        continue;
+      }
+    }
+
+    // 5c. Strictly allowlisted inline color / mark tags (<span style="color:#rrggbb"> / <mark style="background-color:#rrggbb">)
+    if (text[i] === '<') {
+      const spanMatch = text
+        .slice(i)
+        .match(/^<span\s+style="color:(#[0-9a-fA-F]{6})">([\s\S]*?)<\/span>/);
+      if (spanMatch) {
+        flushBuffer();
+        tokens.push({
+          type: 'styled',
+          styleKind: 'color',
+          color: spanMatch[1],
+          children: parseInline(spanMatch[2]),
+        });
+        i += spanMatch[0].length;
+        continue;
+      }
+      const markMatch = text
+        .slice(i)
+        .match(/^<mark\s+style="background-color:(#[0-9a-fA-F]{6})">([\s\S]*?)<\/mark>/);
+      if (markMatch) {
+        flushBuffer();
+        tokens.push({
+          type: 'styled',
+          styleKind: 'bg',
+          color: markMatch[1],
+          children: parseInline(markMatch[2]),
+        });
+        i += markMatch[0].length;
         continue;
       }
     }

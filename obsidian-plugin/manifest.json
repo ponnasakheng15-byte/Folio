@@ -1,0 +1,9 @@
+{
+  "id": "folio-calendar-toolbar",
+  "name": "Folio Calendar & Visual Toolbar",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.0",
+  "description": "Adds an animated Calendar view with daily notes and a custom visual formatting toolbar with active format states, heading dropdown, and color/highlight picker.",
+  "author": "Folio",
+  "isDesktopOnly": false
+}

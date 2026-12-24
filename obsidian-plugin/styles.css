@@ -1,0 +1,277 @@
+/* Folio Calendar & Visual Toolbar — Theme-Aware Obsidian Styles + Cinematic Motion */
+:root {
+  --fct-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --fct-ease-settle: cubic-bezier(0.34, 1.18, 0.64, 1);
+}
+
+.fct-calendar-root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  height: 100%;
+  color: var(--text-normal);
+  background: var(--background-primary);
+}
+
+.fct-cal-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fct-cal-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text-normal);
+}
+
+.fct-cal-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.fct-btn,
+.fct-tb-btn,
+.fct-tb-select {
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  cursor: pointer;
+  /* 220ms ease-out-expo lift & press micro-interaction */
+  transition:
+    transform 220ms var(--fct-ease-out),
+    background-color 220ms ease,
+    border-color 220ms ease;
+}
+
+.fct-btn:hover,
+.fct-tb-btn:hover {
+  transform: translateY(-0.5px) scale(1.02);
+  background: var(--background-modifier-hover);
+}
+
+.fct-btn:active,
+.fct-tb-btn:active {
+  transform: scale(0.98);
+  transition-duration: 120ms;
+}
+
+.fct-btn-accent {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.fct-year-input {
+  width: 64px;
+  text-align: center;
+  padding: 4px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary-alt);
+  color: var(--text-normal);
+  font-size: 12px;
+}
+
+.fct-weekdays,
+.fct-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.fct-weekday {
+  text-align: center;
+  font-size: 10px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 2px 0;
+}
+
+@keyframes fctSlideNext {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes fctSlidePrev {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.fct-slide-next {
+  animation: fctSlideNext 340ms var(--fct-ease-out) both;
+}
+
+.fct-slide-prev {
+  animation: fctSlidePrev 340ms var(--fct-ease-out) both;
+}
+
+.fct-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 40px;
+  padding: 5px 2px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-normal);
+  cursor: pointer;
+  transition: transform 200ms var(--fct-ease-out), background-color 200ms ease, border-color 200ms ease;
+}
+
+.fct-day.is-outside {
+  color: var(--text-faint);
+}
+
+.fct-day.is-today {
+  border-color: var(--interactive-accent);
+  color: var(--text-accent);
+  font-weight: 600;
+}
+
+.fct-day.is-selected {
+  background: var(--background-modifier-active-hover);
+  border-color: var(--interactive-accent);
+}
+
+.fct-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--interactive-accent);
+}
+
+.fct-day-panel {
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fct-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.fct-panel-date {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.fct-note-item {
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  cursor: pointer;
+}
+
+.fct-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Replacement Visual Formatting Toolbar */
+.fct-toolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+
+.fct-tb-btn.is-active {
+  border-color: var(--interactive-accent);
+  background: var(--background-modifier-active-hover);
+  color: var(--text-accent);
+}
+
+@keyframes fctPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.fct-color-popover {
+  position: fixed;
+  z-index: 999;
+  width: 212px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  animation: fctPopIn 300ms var(--fct-ease-out) both;
+}
+
+.fct-pop-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin: 6px 0 4px;
+}
+
+.fct-swatches {
+  display: flex;
+  gap: 6px;
+}
+
+.fct-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  transition: transform 180ms var(--fct-ease-settle);
+}
+
+.fct-swatch:hover {
+  transform: scale(1.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fct-slide-next,
+  .fct-slide-prev,
+  .fct-color-popover {
+    animation-duration: 0.01ms !important;
+  }
+
+  .fct-btn,
+  .fct-tb-btn,
+  .fct-day,
+  .fct-swatch {
+    transition-duration: 0.01ms !important;
+  }
+}

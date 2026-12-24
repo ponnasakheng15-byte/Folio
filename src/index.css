@@ -6,6 +6,7 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+/* Default Obsidian Dark tokens (overridden dynamically by active theme in JS) */
 :root {
   color-scheme: dark;
   --font-ui: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -59,7 +60,16 @@
   --graph-text: #c0c2cb;
   --graph-text-dim: rgba(160, 162, 172, 0.2);
 
-  --ease-ui: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Cinematic Motion Curves */
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-expo: cubic-bezier(0.64, 0, 0.78, 0);
+  --ease-settle: cubic-bezier(0.34, 1.18, 0.64, 1);
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-exit: 300ms;
+  --dur-panel: 360ms;
+  --dur-modal: 400ms;
+  --dur-drawer: 420ms;
+  --dur-stagger: 55ms;
 }
 
 @layer base {
@@ -70,8 +80,7 @@
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     font-family: var(--font-ui);
-    letter-spacing: 0.008em;
-    transition: background-color 180ms var(--ease-ui), color 180ms var(--ease-ui);
+    transition: background-color 300ms var(--ease-standard), color 300ms var(--ease-standard);
   }
 
   ::-webkit-scrollbar {
@@ -97,6 +106,16 @@
   }
 }
 
+/* Smooth hardware-accelerated sidebar collapsing/expanding */
+.sidebar-shell {
+  overflow: hidden;
+  transition:
+    width var(--dur-panel) var(--ease-out-expo),
+    opacity 260ms var(--ease-standard);
+  will-change: width, opacity;
+}
+
+/* Typography helpers */
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
@@ -114,109 +133,137 @@
   line-height: var(--editor-line-height);
 }
 
-.sidebar-shell {
-  overflow: hidden;
+/* Micro-interaction utilities */
+.motion-press {
   transition:
-    width 190ms var(--ease-ui),
-    opacity 160ms var(--ease-ui),
-    transform 190ms var(--ease-ui);
-  will-change: transform, opacity;
+    transform 220ms var(--ease-out-expo),
+    box-shadow 260ms var(--ease-standard),
+    background-color 200ms var(--ease-standard),
+    color 200ms var(--ease-standard),
+    border-color 200ms var(--ease-standard);
+  will-change: transform;
 }
 
-@keyframes modalBackdropIn {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+.motion-press:hover:not(:disabled) {
+  transform: translateY(-0.5px) scale(1.018);
 }
 
-@keyframes modalPanelIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+.motion-press:active:not(:disabled) {
+  transform: translateY(0) scale(0.975);
+  transition-duration: 120ms;
+}
+
+.motion-lift {
+  transition:
+    transform 280ms var(--ease-out-expo),
+    box-shadow 300ms var(--ease-out-expo),
+    background-color 200ms var(--ease-standard),
+    border-color 200ms var(--ease-standard);
+  will-change: transform;
+}
+
+.motion-lift:hover:not(:disabled) {
+  transform: translateY(-1.5px) scale(1.01);
+  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.3);
+}
+
+.motion-lift:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+  transition-duration: 120ms;
+}
+
+/* Symmetrical GPU-only keyframes (transform + opacity) */
+@keyframes backdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes backdropOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes modalIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes modalOut {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(10px) scale(0.965); }
+}
+
+@keyframes popoverIn {
+  from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes drawerInLeft {
-  from {
-    transform: translateX(-16px);
-    opacity: 0.7;
-  }
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
+  from { transform: translateX(-36px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes drawerOutLeft {
+  from { transform: translateX(0); opacity: 1; }
+  to { transform: translateX(-36px); opacity: 0; }
 }
 
 @keyframes drawerInRight {
-  from {
-    transform: translateX(16px);
-    opacity: 0.7;
-  }
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
+  from { transform: translateX(36px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes drawerOutRight {
+  from { transform: translateX(0); opacity: 1; }
+  to { transform: translateX(36px); opacity: 0; }
 }
 
 @keyframes toastIn {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 6px);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, 0);
-  }
+  from { opacity: 0; transform: translate(-50%, 10px) scale(0.97); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 
 @keyframes paneFadeIn {
-  from {
-    opacity: 0.65;
-    transform: translateY(2px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
-.animate-backdrop {
-  animation: modalBackdropIn 160ms var(--ease-ui) forwards;
+@keyframes calendarSlideNext {
+  from { opacity: 0; transform: translateX(14px); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
-.animate-modal {
-  animation: modalPanelIn 190ms var(--ease-ui) forwards;
+@keyframes calendarSlidePrev {
+  from { opacity: 0; transform: translateX(-14px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes staggerReveal {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.animate-backdrop { animation: backdropIn 320ms var(--ease-out-expo) both; }
+.animate-backdrop-exit { animation: backdropOut var(--dur-exit) var(--ease-in-expo) both; }
+.animate-modal { animation: modalIn var(--dur-modal) var(--ease-settle) both; will-change: transform, opacity; }
+.animate-modal-exit { animation: modalOut var(--dur-exit) var(--ease-in-expo) both; will-change: transform, opacity; }
+.animate-popover { animation: popoverIn 280ms var(--ease-out-expo) both; transform-origin: top left; will-change: transform, opacity; }
+.animate-drawer-left { animation: drawerInLeft var(--dur-drawer) var(--ease-out-expo) both; will-change: transform, opacity; }
+.animate-drawer-left-exit { animation: drawerOutLeft var(--dur-exit) var(--ease-in-expo) both; will-change: transform, opacity; }
+.animate-drawer-right { animation: drawerInRight var(--dur-drawer) var(--ease-out-expo) both; will-change: transform, opacity; }
+.animate-drawer-right-exit { animation: drawerOutRight var(--dur-exit) var(--ease-in-expo) both; will-change: transform, opacity; }
+.animate-toast { animation: toastIn 340ms var(--ease-settle) both; will-change: transform, opacity; }
+.animate-pane { animation: paneFadeIn var(--dur-panel) var(--ease-out-expo) both; will-change: transform, opacity; }
+.animate-cal-next { animation: calendarSlideNext 360ms var(--ease-out-expo) both; will-change: transform, opacity; }
+.animate-cal-prev { animation: calendarSlidePrev 360ms var(--ease-out-expo) both; will-change: transform, opacity; }
+
+.stagger-item {
+  animation: staggerReveal 380ms var(--ease-out-expo) both;
+  animation-delay: calc(var(--stagger-i, 0) * var(--dur-stagger));
   will-change: transform, opacity;
 }
 
-.animate-drawer-left {
-  animation: drawerInLeft 180ms var(--ease-ui) forwards;
-  will-change: transform, opacity;
-}
-
-.animate-drawer-right {
-  animation: drawerInRight 180ms var(--ease-ui) forwards;
-  will-change: transform, opacity;
-}
-
-.animate-toast {
-  animation: toastIn 180ms var(--ease-ui) forwards;
-  will-change: transform, opacity;
-}
-
-.animate-pane {
-  animation: paneFadeIn 160ms var(--ease-ui) forwards;
-  will-change: transform, opacity;
-}
-
-/* Custom themed range sliders */
+/* Custom range slider for typography controls */
 input[type='range'].folio-slider {
   -webkit-appearance: none;
   appearance: none;
@@ -234,13 +281,13 @@ input[type='range'].folio-slider::-webkit-slider-thumb {
   height: 15px;
   border-radius: 9999px;
   background: var(--accent);
-  border: 2px solid var(--bg-canvas);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-  transition: transform 140ms var(--ease-ui);
+  border: 2px solid var(--bg-elevated);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: transform 200ms var(--ease-settle);
 }
 
 input[type='range'].folio-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.12);
+  transform: scale(1.18);
 }
 
 input[type='range'].folio-slider::-moz-range-thumb {
@@ -248,16 +295,19 @@ input[type='range'].folio-slider::-moz-range-thumb {
   height: 15px;
   border-radius: 9999px;
   background: var(--accent);
-  border: 2px solid var(--bg-canvas);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  border: 2px solid var(--bg-elevated);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .motion-press:hover:not(:disabled),
+  .motion-lift:hover:not(:disabled) {
+    transform: none !important;
   }
 }

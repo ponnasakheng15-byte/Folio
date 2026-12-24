@@ -3,6 +3,7 @@ export interface Note {
   title: string;
   content: string;
   folderId: string | null;
+  dateKey?: string;
   createdAt: number;
   updatedAt: number;
 }

@@ -8,16 +8,12 @@ import {
   type SyntheticEvent,
 } from 'react';
 import {
-  Bold,
-  Code2,
+  Calendar as CalendarIcon,
   Columns2,
   Download,
   Eye,
   FilePlus2,
   FileText,
-  Italic,
-  Link2,
-  ListChecks,
   Network,
   PanelLeft,
   PanelRight,
@@ -28,10 +24,24 @@ import type { EditorMode, Folder, Note, WikiAutocompleteMatch } from '../types/v
 import type { LineWidthMode } from '../types/settings';
 import { countWords, toggleTaskCheckboxLine } from '../utils/markdown';
 import {
+  applyInlineColor,
+  detectActiveFormats,
+  insertCodeBlock,
+  insertHorizontalRule,
+  insertMarkdownLink,
+  setLineHeading,
+  toggleInlineFormat,
+  toggleLinePrefix,
+  type HeadingLevel,
+  type ListPrefixKind,
+  type TextEditResult,
+} from '../utils/formatting';
+import {
   applyWikiAutocomplete,
   getWikiAutocompleteAtCursor,
   normalizeTitle,
 } from '../utils/vault';
+import { FormattingToolbar } from './FormattingToolbar';
 import { MarkdownPreview } from './MarkdownPreview';
 
 interface EditorPaneProps {
@@ -43,9 +53,11 @@ interface EditorPaneProps {
   leftSidebarOpen: boolean;
   rightSidebarOpen: boolean;
   graphOpen: boolean;
+  calendarOpen: boolean;
   onToggleLeftSidebar: () => void;
   onToggleRightSidebar: () => void;
   onToggleGraph: () => void;
+  onToggleCalendar: () => void;
   onOpenSettings: () => void;
   onChangeMode: (mode: EditorMode) => void;
   onUpdateTitle: (noteId: string, newTitle: string) => void;
@@ -65,9 +77,11 @@ export function EditorPane({
   leftSidebarOpen,
   rightSidebarOpen,
   graphOpen,
+  calendarOpen,
   onToggleLeftSidebar,
   onToggleRightSidebar,
   onToggleGraph,
+  onToggleCalendar,
   onOpenSettings,
   onChangeMode,
   onUpdateTitle,
@@ -79,7 +93,7 @@ export function EditorPane({
 }: EditorPaneProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [titleDraft, setTitleDraft] = useState(note?.title ?? '');
-  const [cursorIndex, setCursorIndex] = useState(0);
+  const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [autocomplete, setAutocomplete] = useState<WikiAutocompleteMatch | null>(null);
   const [selectedSuggestionIdx, setSelectedSuggestionIdx] = useState(0);
 
@@ -129,9 +143,14 @@ export function EditorPane({
     setSelectedSuggestionIdx(0);
   }, [autocomplete?.query]);
 
-  const syncAutocomplete = (content: string, pos: number) => {
-    setCursorIndex(pos);
-    const match = getWikiAutocompleteAtCursor(content, pos);
+  const activeFormats = useMemo(
+    () => detectActiveFormats(note?.content ?? '', selection.start, selection.end),
+    [note?.content, selection.start, selection.end]
+  );
+
+  const syncAutocomplete = (content: string, start: number, end = start) => {
+    setSelection({ start, end });
+    const match = getWikiAutocompleteAtCursor(content, start);
     setAutocomplete(match);
   };
 
@@ -190,6 +209,41 @@ export function EditorPane({
       }
     }
 
+    // Editor-local formatting shortcuts (synced with FormattingToolbar tooltips)
+    if (note && (e.metaKey || e.ctrlKey)) {
+      const lower = e.key.toLowerCase();
+      if (lower === 'b' && !e.shiftKey) {
+        e.preventDefault();
+        handleToggleInline('**', 'bold text');
+        return;
+      }
+      if (lower === 'i' && !e.shiftKey) {
+        e.preventDefault();
+        handleToggleInline('*', 'italic text');
+        return;
+      }
+      if (lower === 'x' && e.shiftKey) {
+        e.preventDefault();
+        handleToggleInline('~~', 'strikethrough');
+        return;
+      }
+      if (lower === 'h' && e.shiftKey) {
+        e.preventDefault();
+        handleToggleInline('==', 'highlighted text');
+        return;
+      }
+      if (lower === 'k' && !e.shiftKey) {
+        e.preventDefault();
+        handleInsertLink();
+        return;
+      }
+      if (e.key === '`' && !e.shiftKey) {
+        e.preventDefault();
+        handleToggleInline('`', 'code');
+        return;
+      }
+    }
+
     if (e.key === 'Tab' && note) {
       e.preventDefault();
       const el = e.currentTarget;
@@ -199,27 +253,79 @@ export function EditorPane({
       onUpdateContent(note.id, updated);
       requestAnimationFrame(() => {
         el.setSelectionRange(start + 2, start + 2);
+        syncAutocomplete(updated, start + 2, start + 2);
       });
     }
   };
 
-  const applyWrapSnippet = (before: string, after: string, fallback: string) => {
+  const commitEditResult = (result: TextEditResult) => {
     if (!note) return;
-    const el = textareaRef.current;
-    const start = el ? el.selectionStart : cursorIndex;
-    const end = el ? el.selectionEnd : cursorIndex;
-    const selected = note.content.slice(start, end);
-    const inner = selected || fallback;
-    const updated = `${note.content.slice(0, start)}${before}${inner}${after}${note.content.slice(end)}`;
-    onUpdateContent(note.id, updated);
+    onUpdateContent(note.id, result.content);
     requestAnimationFrame(() => {
-      if (!textareaRef.current) return;
-      textareaRef.current.focus();
-      const selStart = start + before.length;
-      const selEnd = selStart + inner.length;
-      textareaRef.current.setSelectionRange(selStart, selEnd);
-      syncAutocomplete(updated, selEnd);
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(result.selectionStart, result.selectionEnd);
+      syncAutocomplete(result.content, result.selectionStart, result.selectionEnd);
     });
+  };
+
+  const getSelectionRange = () => {
+    const el = textareaRef.current;
+    return {
+      start: el ? el.selectionStart : selection.start,
+      end: el ? el.selectionEnd : selection.end,
+    };
+  };
+
+  const handleToggleInline = (marker: string, fallback: string) => {
+    if (!note) return;
+    const { start, end } = getSelectionRange();
+    commitEditResult(toggleInlineFormat(note.content, start, end, marker, fallback));
+  };
+
+  const handleSetHeading = (level: HeadingLevel) => {
+    if (!note) return;
+    const { start, end } = getSelectionRange();
+    commitEditResult(setLineHeading(note.content, start, end, level));
+  };
+
+  const handleToggleList = (kind: ListPrefixKind) => {
+    if (!note) return;
+    const { start, end } = getSelectionRange();
+    commitEditResult(toggleLinePrefix(note.content, start, end, kind));
+  };
+
+  const handleInsertCodeBlock = () => {
+    if (!note) return;
+    const { start, end } = getSelectionRange();
+    commitEditResult(insertCodeBlock(note.content, start, end));
+  };
+
+  const handleInsertLink = () => {
+    if (!note) return;
+    const { start, end } = getSelectionRange();
+    commitEditResult(insertMarkdownLink(note.content, start, end));
+  };
+
+  const handleInsertWikiLink = () => {
+    if (!note) return;
+    const { start, end } = getSelectionRange();
+    const updated = `${note.content.slice(0, start)}[[${note.content.slice(start, end)}${note.content.slice(end)}`;
+    const nextPos = start + 2;
+    commitEditResult({ content: updated, selectionStart: nextPos, selectionEnd: nextPos });
+  };
+
+  const handleInsertRule = () => {
+    if (!note) return;
+    const { start, end } = getSelectionRange();
+    commitEditResult(insertHorizontalRule(note.content, start, end));
+  };
+
+  const handleApplyColor = (kind: 'text' | 'highlight', hexColor: string | null) => {
+    if (!note) return;
+    const { start, end } = getSelectionRange();
+    commitEditResult(applyInlineColor(note.content, start, end, kind, hexColor));
   };
 
   const handleToggleTask = (lineIndex: number) => {
@@ -231,13 +337,13 @@ export function EditorPane({
   const handleCursorEvent = (e: SyntheticEvent<HTMLTextAreaElement>) => {
     if (!note) return;
     const target = e.currentTarget;
-    syncAutocomplete(note.content, target.selectionStart);
+    syncAutocomplete(note.content, target.selectionStart, target.selectionEnd);
   };
 
   return (
-    <main className="flex h-full min-w-0 flex-1 flex-col bg-[var(--bg-canvas)] transition-colors duration-180">
+    <main className="flex h-full min-w-0 flex-1 flex-col bg-[var(--bg-canvas)] transition-colors duration-300">
       {/* Top Toolbar */}
-      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-header)] px-2.5 sm:px-3.5 transition-colors duration-180">
+      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-header)] px-2.5 sm:px-3.5 transition-colors duration-300">
         <div className="flex min-w-0 items-center gap-1.5">
           <button
             type="button"
@@ -328,11 +434,27 @@ export function EditorPane({
 
           <button
             type="button"
+            onClick={onToggleCalendar}
+            aria-pressed={calendarOpen}
+            aria-label="Toggle Calendar View"
+            title="Calendar View (Ctrl/Cmd + Shift + C)"
+            className={`motion-press flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
+              calendarOpen
+                ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]'
+            }`}
+          >
+            <CalendarIcon className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Calendar</span>
+          </button>
+
+          <button
+            type="button"
             onClick={onToggleGraph}
             aria-pressed={graphOpen}
             aria-label="Toggle Graph View"
             title="Graph View (Ctrl/Cmd + G)"
-            className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
+            className={`motion-press flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
               graphOpen
                 ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]'
                 : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]'
@@ -399,8 +521,8 @@ export function EditorPane({
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
-          {/* Note Title & Quiet Formatting Bar */}
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-5 py-2.5 sm:px-7 transition-colors duration-180">
+          {/* Note Title & Word Count */}
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-5 py-2.5 sm:px-7 transition-colors duration-300">
             <input
               type="text"
               value={titleDraft}
@@ -416,63 +538,25 @@ export function EditorPane({
               aria-label="Note title"
               className="min-w-0 flex-1 bg-transparent text-lg font-semibold tracking-tight text-[var(--text-heading)] placeholder:text-[var(--text-faint)] focus:outline-none"
             />
-
-            <div className="flex items-center gap-3">
-              {editorMode !== 'preview' && (
-                <div className="hidden items-center gap-0.5 md:flex">
-                  <button
-                    type="button"
-                    onClick={() => applyWrapSnippet('**', '**', 'bold text')}
-                    aria-label="Insert bold formatting"
-                    title="Bold"
-                    className="rounded p-1.5 text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]"
-                  >
-                    <Bold className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyWrapSnippet('*', '*', 'italic text')}
-                    aria-label="Insert italic formatting"
-                    title="Italic"
-                    className="rounded p-1.5 text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]"
-                  >
-                    <Italic className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyWrapSnippet('`', '`', 'code')}
-                    aria-label="Insert inline code"
-                    title="Inline code"
-                    className="rounded p-1.5 text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]"
-                  >
-                    <Code2 className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyWrapSnippet('- [ ] ', '', 'Task item')}
-                    aria-label="Insert task checkbox"
-                    title="Task checkbox"
-                    className="rounded p-1.5 text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]"
-                  >
-                    <ListChecks className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyWrapSnippet('[[', '', '')}
-                    aria-label="Insert wiki-link"
-                    title="Insert [[wiki-link]]"
-                    className="rounded p-1.5 text-[var(--text-muted)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--accent-text)]"
-                  >
-                    <Link2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              )}
-
-              <span className="font-mono text-[11px] text-[var(--text-faint)] tabular-nums whitespace-nowrap">
-                {wordCount} {wordCount === 1 ? 'word' : 'words'}
-              </span>
-            </div>
+            <span className="font-mono text-[11px] text-[var(--text-faint)] tabular-nums whitespace-nowrap">
+              {wordCount} {wordCount === 1 ? 'word' : 'words'}
+            </span>
           </div>
+
+          {/* Replacement Visual Formatting Toolbar */}
+          {editorMode !== 'preview' && (
+            <FormattingToolbar
+              active={activeFormats}
+              onToggleInline={handleToggleInline}
+              onSetHeading={handleSetHeading}
+              onToggleList={handleToggleList}
+              onInsertCodeBlock={handleInsertCodeBlock}
+              onInsertLink={handleInsertLink}
+              onInsertWikiLink={handleInsertWikiLink}
+              onInsertRule={handleInsertRule}
+              onApplyColor={handleApplyColor}
+            />
+          )}
 
           {/* Editor / Preview Body */}
           <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -491,7 +575,7 @@ export function EditorPane({
                     value={note.content}
                     onChange={(e) => {
                       onUpdateContent(note.id, e.target.value);
-                      syncAutocomplete(e.target.value, e.target.selectionStart);
+                      syncAutocomplete(e.target.value, e.target.selectionStart, e.target.selectionEnd);
                     }}
                     onClick={handleCursorEvent}
                     onKeyUp={(e) => {

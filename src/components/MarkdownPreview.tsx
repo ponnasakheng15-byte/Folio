@@ -84,6 +84,29 @@ function renderInlineTokens(
             {renderInlineTokens(token.children, key, existingTitles, onOpenWikiLink, onSelectTag)}
           </del>
         );
+      case 'highlight':
+        return (
+          <mark
+            key={key}
+            className="rounded-sm bg-[var(--accent-soft)] px-1 py-0.5 text-[var(--text-heading)]"
+          >
+            {renderInlineTokens(token.children, key, existingTitles, onOpenWikiLink, onSelectTag)}
+          </mark>
+        );
+      case 'styled':
+        return token.styleKind === 'color' ? (
+          <span key={key} style={{ color: token.color }}>
+            {renderInlineTokens(token.children, key, existingTitles, onOpenWikiLink, onSelectTag)}
+          </span>
+        ) : (
+          <mark
+            key={key}
+            style={{ backgroundColor: token.color, color: '#111827' }}
+            className="rounded-sm px-1 py-0.5"
+          >
+            {renderInlineTokens(token.children, key, existingTitles, onOpenWikiLink, onSelectTag)}
+          </mark>
+        );
       case 'code':
         return (
           <code

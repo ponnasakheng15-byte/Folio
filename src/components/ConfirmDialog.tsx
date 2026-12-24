@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -20,6 +21,7 @@ export function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   const confirmBtnRef = useRef<HTMLButtonElement>(null);
+  const { rendered, phase } = useAnimatedPresence(open, 300);
 
   useEffect(() => {
     if (open) {
@@ -27,11 +29,13 @@ export function ConfirmDialog({
     }
   }, [open]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   return (
     <div
-      className="animate-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4 backdrop-blur-[2px]"
+      className={`${
+        phase === 'closing' ? 'animate-backdrop-exit pointer-events-none' : 'animate-backdrop'
+      } fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4 backdrop-blur-[2px]`}
       role="presentation"
       onClick={onCancel}
     >
@@ -41,7 +45,9 @@ export function ConfirmDialog({
         aria-labelledby="confirm-dialog-title"
         aria-describedby="confirm-dialog-desc"
         onClick={(e) => e.stopPropagation()}
-        className="animate-modal w-full max-w-sm rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 shadow-2xl shadow-black/40"
+        className={`${
+          phase === 'closing' ? 'animate-modal-exit' : 'animate-modal'
+        } w-full max-w-sm rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 shadow-2xl shadow-black/40`}
       >
         <h2 id="confirm-dialog-title" className="text-base font-semibold text-[var(--text-heading)]">
           {title}
@@ -53,7 +59,7 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-sm font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            className="motion-press rounded-md border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
           >
             Cancel
           </button>
@@ -61,7 +67,7 @@ export function ConfirmDialog({
             ref={confirmBtnRef}
             type="button"
             onClick={onConfirm}
-            className={`rounded-md px-3.5 py-1.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
+            className={`motion-press rounded-md px-3.5 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
               destructive
                 ? 'bg-[var(--danger)] text-white hover:bg-[var(--danger-hover)]'
                 : 'bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]'

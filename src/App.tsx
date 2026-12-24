@@ -4,6 +4,7 @@
  */
 
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarView } from './components/CalendarView';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { EditorPane } from './components/EditorPane';
 import { GraphView } from './components/GraphView';
@@ -11,6 +12,7 @@ import { LeftSidebar } from './components/LeftSidebar';
 import { RightSidebar } from './components/RightSidebar';
 import { SettingsModal } from './components/SettingsModal';
 import { createSeedVault, VAULT_STORAGE_KEY } from './data/seed';
+import { useAnimatedPresence } from './hooks/useAnimatedPresence';
 import type {
   AppSettings,
   CustomThemePalette,
@@ -122,12 +124,16 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTagFilter, setActiveTagFilter] = useState<string | null>(null);
   const [graphOpen, setGraphOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [mobileLeftOpen, setMobileLeftOpen] = useState(false);
   const [mobileRightOpen, setMobileRightOpen] = useState(false);
   const [dialog, setDialog] = useState<PendingDialog>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
+
+  const mobileLeftPresence = useAnimatedPresence(mobileLeftOpen, 300);
+  const mobileRightPresence = useAnimatedPresence(mobileRightOpen, 300);
 
   const toastTimerRef = useRef<number | null>(null);
   const saveTimerRef = useRef<number | null>(null);
@@ -422,6 +428,7 @@ export default function App() {
   const handleSelectNote = useCallback((noteId: string) => {
     setVault((prev) => ({ ...prev, activeNoteId: noteId }));
     setGraphOpen(false);
+    setCalendarOpen(false);
   }, []);
 
   const handleUpdateTitle = useCallback((noteId: string, rawNewTitle: string) => {
@@ -465,8 +472,10 @@ export default function App() {
       if (existing) {
         setVault((prev) => ({ ...prev, activeNoteId: existing.id }));
         setGraphOpen(false);
+        setCalendarOpen(false);
         return;
       }
+      setCalendarOpen(false);
       handleCreateNote(null, trimmed);
     },
     [handleCreateNote]
@@ -500,6 +509,7 @@ export default function App() {
 
   const handleChangeMode = useCallback((mode: EditorMode) => {
     setGraphOpen(false);
+    setCalendarOpen(false);
     setVault((prev) => ({ ...prev, editorMode: mode }));
   }, []);
 
@@ -522,8 +532,43 @@ export default function App() {
   }, []);
 
   const handleToggleGraph = useCallback(() => {
+    setCalendarOpen(false);
     setGraphOpen((prev) => !prev);
   }, []);
+
+  const handleToggleCalendar = useCallback(() => {
+    setGraphOpen(false);
+    setCalendarOpen((prev) => !prev);
+  }, []);
+
+  const handleCreateNoteForDate = useCallback(
+    (dateKey: string): Note => {
+      const current = vaultRef.current;
+      const journalFolder = current.folders.find((f) => f.name.toLowerCase() === 'journal');
+      const title = generateUniqueTitle(current.notes, dateKey);
+      const now = Date.now();
+      const note: Note = {
+        id: createId('note'),
+        title,
+        content: `# ${title}\n\n#daily\n\n- [ ] `,
+        folderId: journalFolder?.id ?? null,
+        dateKey,
+        createdAt: now,
+        updatedAt: now,
+      };
+      setVault((prev) => ({
+        ...prev,
+        notes: [...prev.notes, note],
+        expandedFolderIds:
+          note.folderId && !prev.expandedFolderIds.includes(note.folderId)
+            ? [...prev.expandedFolderIds, note.folderId]
+            : prev.expandedFolderIds,
+      }));
+      showToast(`Created note for ${dateKey}`);
+      return note;
+    },
+    [showToast]
+  );
 
   const handleOpenSettings = useCallback(() => {
     setMobileLeftOpen(false);
@@ -653,6 +698,7 @@ export default function App() {
       if (mod && e.key.toLowerCase() === 'e') {
         e.preventDefault();
         setGraphOpen(false);
+        setCalendarOpen(false);
         setVault((prev) => {
           const order: EditorMode[] = ['write', 'split', 'preview'];
           const next = order[(order.indexOf(prev.editorMode) + 1) % order.length];
@@ -660,8 +706,15 @@ export default function App() {
         });
         return;
       }
+      if (mod && e.shiftKey && e.key.toLowerCase() === 'c') {
+        e.preventDefault();
+        setGraphOpen(false);
+        setCalendarOpen((prev) => !prev);
+        return;
+      }
       if (mod && e.key.toLowerCase() === 'g') {
         e.preventDefault();
+        setCalendarOpen(false);
         setGraphOpen((prev) => !prev);
         return;
       }
@@ -677,6 +730,8 @@ export default function App() {
           setSettingsOpen(false);
         } else if (graphOpen) {
           setGraphOpen(false);
+        } else if (calendarOpen) {
+          setCalendarOpen(false);
         } else if (mobileLeftOpen || mobileRightOpen) {
           setMobileLeftOpen(false);
           setMobileRightOpen(false);
@@ -689,6 +744,7 @@ export default function App() {
     dialog,
     settingsOpen,
     graphOpen,
+    calendarOpen,
     mobileLeftOpen,
     mobileRightOpen,
     handleCreateNote,
@@ -748,10 +804,22 @@ export default function App() {
         <div className="h-full w-[264px]">{leftSidebarContent}</div>
       </div>
 
-      {/* Mobile Left Drawer */}
-      {mobileLeftOpen && (
-        <div className="animate-backdrop fixed inset-0 z-40 flex lg:hidden">
-          <div className="animate-drawer-left h-full w-[280px] max-w-[85vw] shadow-2xl shadow-black/50">
+      {/* Mobile Left Drawer with Symmetrical Exit */}
+      {mobileLeftPresence.rendered && (
+        <div
+          className={`${
+            mobileLeftPresence.phase === 'closing'
+              ? 'animate-backdrop-exit pointer-events-none'
+              : 'animate-backdrop'
+          } fixed inset-0 z-40 flex lg:hidden`}
+        >
+          <div
+            className={`${
+              mobileLeftPresence.phase === 'closing'
+                ? 'animate-drawer-left-exit'
+                : 'animate-drawer-left'
+            } h-full w-[280px] max-w-[85vw] shadow-2xl shadow-black/50`}
+          >
             {leftSidebarContent}
           </div>
           <button
@@ -763,7 +831,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Center Pane: Editor or Interactive Graph View */}
+      {/* Center Pane: Editor, Calendar View, or Interactive Graph View */}
       <div className="flex min-w-0 flex-1 flex-col">
         {graphOpen ? (
           <GraphView
@@ -773,6 +841,15 @@ export default function App() {
             onOpenNoteById={handleSelectNote}
             onOpenWikiLink={handleOpenWikiLink}
             onClose={() => setGraphOpen(false)}
+          />
+        ) : calendarOpen ? (
+          <CalendarView
+            notes={vault.notes}
+            onCreateNoteForDate={handleCreateNoteForDate}
+            onUpdateNoteContent={handleUpdateContent}
+            onUpdateNoteTitle={handleUpdateTitle}
+            onOpenNoteInEditor={handleSelectNote}
+            onClose={() => setCalendarOpen(false)}
           />
         ) : (
           <EditorPane
@@ -784,9 +861,11 @@ export default function App() {
             leftSidebarOpen={vault.leftSidebarOpen}
             rightSidebarOpen={vault.rightSidebarOpen}
             graphOpen={graphOpen}
+            calendarOpen={calendarOpen}
             onToggleLeftSidebar={handleToggleLeftSidebar}
             onToggleRightSidebar={handleToggleRightSidebar}
             onToggleGraph={handleToggleGraph}
+            onToggleCalendar={handleToggleCalendar}
             onOpenSettings={handleOpenSettings}
             onChangeMode={handleChangeMode}
             onUpdateTitle={handleUpdateTitle}
@@ -809,16 +888,28 @@ export default function App() {
         <div className="h-full w-[272px]">{rightSidebarContent}</div>
       </div>
 
-      {/* Mobile Right Drawer */}
-      {mobileRightOpen && (
-        <div className="animate-backdrop fixed inset-0 z-40 flex justify-end lg:hidden">
+      {/* Mobile Right Drawer with Symmetrical Exit */}
+      {mobileRightPresence.rendered && (
+        <div
+          className={`${
+            mobileRightPresence.phase === 'closing'
+              ? 'animate-backdrop-exit pointer-events-none'
+              : 'animate-backdrop'
+          } fixed inset-0 z-40 flex justify-end lg:hidden`}
+        >
           <button
             type="button"
             aria-label="Dismiss connections panel"
             onClick={handleCloseMobileRight}
             className="flex-1 bg-[var(--overlay)]"
           />
-          <div className="animate-drawer-right h-full w-[280px] max-w-[85vw] shadow-2xl shadow-black/50">
+          <div
+            className={`${
+              mobileRightPresence.phase === 'closing'
+                ? 'animate-drawer-right-exit'
+                : 'animate-drawer-right'
+            } h-full w-[280px] max-w-[85vw] shadow-2xl shadow-black/50`}
+          >
             {rightSidebarContent}
           </div>
         </div>

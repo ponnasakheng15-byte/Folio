@@ -20,6 +20,7 @@ import type {
 } from '../types/settings';
 import { BUILT_IN_THEMES, normalizeHexColor } from '../utils/themes';
 import { resolveFontCss, sanitizeFontName } from '../utils/settings';
+import { useAnimatedPresence } from '../hooks/useAnimatedPresence';
 
 interface SettingsModalProps {
   open: boolean;
@@ -72,6 +73,7 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const [customThemeName, setCustomThemeName] = useState('');
+  const { rendered, phase } = useAnimatedPresence(open, 300);
 
   useEffect(() => {
     if (open) {
@@ -91,7 +93,7 @@ export function SettingsModal({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!rendered) return null;
 
   const updateDraftColor = (key: keyof CustomThemePalette, value: string) => {
     const nextDraft: CustomThemePalette = {
@@ -129,14 +131,18 @@ export function SettingsModal({
     <div
       role="presentation"
       onClick={onClose}
-      className="animate-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-3 sm:p-6 backdrop-blur-[2px]"
+      className={`${
+        phase === 'closing' ? 'animate-backdrop-exit pointer-events-none' : 'animate-backdrop'
+      } fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-3 sm:p-6 backdrop-blur-[2px]`}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="animate-modal flex max-h-[88dvh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] shadow-2xl shadow-black/40 sm:h-[580px] sm:flex-row"
+        className={`${
+          phase === 'closing' ? 'animate-modal-exit' : 'animate-modal'
+        } flex max-h-[88dvh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] shadow-2xl shadow-black/40 sm:h-[580px] sm:flex-row`}
       >
         {/* Left Tab Navigation */}
         <nav
