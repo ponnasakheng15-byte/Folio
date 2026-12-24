@@ -29,7 +29,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+
+      - name: Read app version
+        id: pkg
+        shell: bash
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
         run: npm install
@@ -52,16 +56,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Folio-Windows-Executables
-          path: |
-            release/*.exe
-            release/*.blockmap
-            release/latest.yml
+          path: release/*.exe
           if-no-files-found: error
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.create_release == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', steps.pkg.outputs.version) }}
+          name: Folio ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', steps.pkg.outputs.version) }}
           files: release/*.exe
           generate_release_notes: true
-          name: Folio ${{ github.ref_name }}
