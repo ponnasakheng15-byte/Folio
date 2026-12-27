@@ -13,8 +13,8 @@
     "lint": "tsc --noEmit",
     "test": "tsx --test src/utils/vault.test.ts",
     "electron:preview": "npm run build && electron .",
-    "dist:win": "npm run build && electron-builder --win --x64 --publish never",
-    "dist:win:portable": "npm run build && electron-builder --win portable --x64 --publish never"
+    "dist:win": "npm run build && electron-builder --config electron-builder.yml --win --x64 --publish never",
+    "dist:win:portable": "npm run build && electron-builder --config electron-builder.yml --win portable --x64 --publish never"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -48,24 +48,5 @@
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
     "@types/express": "^4.17.21"
-  },
-  "build": {
-    "appId": "app.folio.notes",
-    "productName": "Folio",
-    "win": {
-      "icon": "build/icon.ico",
-      "target": [
-        "nsis",
-        "portable"
-      ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "Folio"
-    }
   }
 }

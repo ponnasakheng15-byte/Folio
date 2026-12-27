@@ -4,18 +4,17 @@ copyright: Copyright © 2026 Folio Contributors
 
 directories:
   output: release
-  buildResources: build
 
 files:
   - dist/**/*
   - electron/**/*
-  - build/icon.png
+  - public/icon.png
   - package.json
 
 asar: true
 
 win:
-  icon: build/icon.ico
+  icon: public/favicon.ico
   target:
     - target: nsis
       arch:

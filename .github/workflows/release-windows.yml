@@ -50,7 +50,13 @@ jobs:
       - name: Build Windows .exe (Installer + Portable)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder --win --x64 --publish never
+        run: npx electron-builder --config electron-builder.yml --win --x64 --publish never
+
+      - name: Verify built .exe files
+        shell: bash
+        run: |
+          ls -lh release/
+          ls -lh release/*.exe
 
       - name: Upload .exe build artifacts
         uses: actions/upload-artifact@v4
