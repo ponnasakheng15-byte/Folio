@@ -21,7 +21,7 @@ export function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   const confirmBtnRef = useRef<HTMLButtonElement>(null);
-  const { rendered, phase } = useAnimatedPresence(open, 300);
+  const { rendered, phase } = useAnimatedPresence(open, 155);
 
   useEffect(() => {
     if (open) {
@@ -35,7 +35,7 @@ export function ConfirmDialog({
     <div
       className={`${
         phase === 'closing' ? 'animate-backdrop-exit pointer-events-none' : 'animate-backdrop'
-      } fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4 backdrop-blur-[2px]`}
+      } fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4 backdrop-blur-sm`}
       role="presentation"
       onClick={onCancel}
     >
@@ -47,7 +47,7 @@ export function ConfirmDialog({
         onClick={(e) => e.stopPropagation()}
         className={`${
           phase === 'closing' ? 'animate-modal-exit' : 'animate-modal'
-        } w-full max-w-sm rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] p-5 shadow-2xl shadow-black/40`}
+        } surface-popover w-full max-w-sm rounded-lg border border-[var(--border-strong)] p-5 shadow-2xl shadow-black/45`}
       >
         <h2 id="confirm-dialog-title" className="text-base font-semibold text-[var(--text-heading)]">
           {title}

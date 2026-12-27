@@ -16,6 +16,7 @@ import {
   Palette,
   Quote,
   Strikethrough,
+  Underline,
   X,
 } from 'lucide-react';
 import {
@@ -29,6 +30,7 @@ import {
 interface FormattingToolbarProps {
   active: ActiveFormats;
   onToggleInline: (marker: string, fallback: string) => void;
+  onToggleUnderline: () => void;
   onSetHeading: (level: HeadingLevel) => void;
   onToggleList: (kind: ListPrefixKind) => void;
   onInsertCodeBlock: () => void;
@@ -49,6 +51,7 @@ const HEADING_OPTIONS: { level: HeadingLevel; label: string; short: string; hint
 export function FormattingToolbar({
   active,
   onToggleInline,
+  onToggleUnderline,
   onSetHeading,
   onToggleList,
   onInsertCodeBlock,
@@ -60,7 +63,7 @@ export function FormattingToolbar({
   const [openMenu, setOpenMenu] = useState<'heading' | 'color' | null>(null);
   const [menuPos, setMenuPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const [colorTab, setColorTab] = useState<'text' | 'highlight'>('text');
-  const [customHex, setCustomHex] = useState('#7c3aed');
+  const [customHex, setCustomHex] = useState('#71717a');
   const barRef = useRef<HTMLDivElement>(null);
 
   const toggleMenu = (kind: 'heading' | 'color', trigger: HTMLButtonElement) => {
@@ -98,7 +101,7 @@ export function FormattingToolbar({
   const btnClass = (isActive: boolean) =>
     `motion-press flex h-7 w-7 shrink-0 items-center justify-center rounded-md border text-xs transition-colors focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
       isActive
-        ? 'border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent-text)]'
+        ? 'border-[var(--border-strong)] bg-[var(--bg-active)] text-[var(--text-heading)]'
         : 'border-transparent text-[var(--text-muted)] hover:border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]'
     }`;
 
@@ -111,7 +114,7 @@ export function FormattingToolbar({
       ref={barRef}
       role="toolbar"
       aria-label="Formatting toolbar"
-      className="relative flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-[var(--border-subtle)] bg-[var(--bg-header)]/80 px-3 py-1.5 sm:px-5 transition-colors duration-300"
+      className="surface-header relative flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-[var(--border-subtle)] px-3 py-1.5 sm:px-5 transition-colors duration-200"
     >
       {/* Heading Dropdown */}
       <div className="relative shrink-0">
@@ -125,7 +128,7 @@ export function FormattingToolbar({
           title="Heading / Paragraph style"
           className={`motion-press flex h-7 items-center gap-1 rounded-md border px-2 text-xs font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
             active.headingLevel > 0 || openMenu === 'heading'
-              ? 'border-[var(--accent)]/50 bg-[var(--accent-soft)] text-[var(--accent-text)]'
+              ? 'border-[var(--border-strong)] bg-[var(--bg-active)] text-[var(--text-heading)]'
               : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]'
           }`}
         >
@@ -140,7 +143,7 @@ export function FormattingToolbar({
             role="menu"
             aria-label="Heading level"
             style={{ top: menuPos.top, left: menuPos.left }}
-            className="animate-popover fixed z-40 w-48 overflow-hidden rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-1 shadow-xl shadow-black/35"
+            className="animate-popover surface-popover fixed z-40 w-48 overflow-hidden rounded-lg border border-[var(--border-strong)] p-1 shadow-xl shadow-black/45"
           >
             {HEADING_OPTIONS.map((opt) => {
               const selected = active.headingLevel === opt.level;
@@ -207,6 +210,17 @@ export function FormattingToolbar({
       <button
         type="button"
         onMouseDown={(e) => e.preventDefault()}
+        onClick={onToggleUnderline}
+        aria-label="Underline"
+        aria-pressed={active.underline}
+        title="Underline (Ctrl/Cmd + U)"
+        className={btnClass(active.underline)}
+      >
+        <Underline className="h-3.5 w-3.5" />
+      </button>
+      <button
+        type="button"
+        onMouseDown={(e) => e.preventDefault()}
         onClick={() => onToggleInline('~~', 'strikethrough')}
         aria-label="Strikethrough"
         aria-pressed={active.strikethrough}
@@ -247,7 +261,7 @@ export function FormattingToolbar({
             role="dialog"
             aria-label="Color picker"
             style={{ top: menuPos.top, left: menuPos.left }}
-            className="animate-popover fixed z-40 w-60 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3 shadow-xl shadow-black/40"
+            className="animate-popover surface-popover fixed z-40 w-60 rounded-lg border border-[var(--border-strong)] p-3 shadow-xl shadow-black/45"
           >
             <div className="mb-2.5 flex items-center justify-between gap-2">
               <div className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-input)] p-0.5">

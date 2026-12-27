@@ -1,8 +1,9 @@
-import { memo, useMemo, useState, type FormEvent } from 'react';
+import { memo, useMemo, useState, type FormEvent, type RefObject } from 'react';
 import {
   Check,
   ChevronDown,
-  ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Download,
   FilePlus2,
   FileText,
@@ -17,29 +18,44 @@ import {
   X,
 } from 'lucide-react';
 import type { SaveStatus } from '../types/settings';
-import type { Folder, Note } from '../types/vault';
+import type { Folder, Note, VaultFile } from '../types/vault';
+import { getFileBadgeLabel } from '../utils/fileStore';
 import { filterNotes } from '../utils/vault';
+import { canMoveFolder, getFolderChildren, getSubtreeFolderIds } from '../utils/folderTree';
 
 interface LeftSidebarProps {
   notes: Note[];
+  files?: VaultFile[];
   folders: Folder[];
   noteTagsMap: Map<string, string[]>;
   activeNoteId: string | null;
+  activeFileId?: string | null;
+  activeFolderId?: string | null;
   expandedFolderIds: string[];
   searchQuery: string;
   deferredSearchQuery: string;
   activeTagFilter: string | null;
   saveStatus: SaveStatus;
+  searchInputRef?: RefObject<HTMLInputElement | null>;
   onSearchChange: (q: string) => void;
   onClearTagFilter: () => void;
-  onSelectNote: (noteId: string) => void;
+  onSelectNote: (noteId: string, openInNewTab?: boolean) => void;
+  onSelectFile?: (fileId: string, openInNewTab?: boolean) => void;
   onCreateNote: (folderId: string | null) => void;
   onCreateFolder: (name: string, parentId: string | null) => void;
+  onMoveFolder?: (folderId: string, targetParentId: string | null) => void;
   onRenameFolder: (folderId: string, name: string) => void;
   onToggleFolder: (folderId: string) => void;
+  onCollapseAllFolders: () => void;
+  onExpandAllFolders?: () => void;
   onDeleteNoteRequest: (note: Note) => void;
+  onDeleteFileRequest?: (file: VaultFile) => void;
   onDeleteFolderRequest: (folder: Folder) => void;
   onMoveNoteToFolder: (noteId: string, folderId: string | null) => void;
+  onMoveFileToFolder?: (fileId: string, folderId: string | null) => void;
+  onImportFiles?: (fileList: FileList | File[], folderId: string | null) => void;
+  onSidebarDragStart?: (item: { kind: 'note' | 'file'; id: string; label: string }) => void;
+  onSidebarDragEnd?: () => void;
   onExportAll: () => void;
   onOpenSettings: () => void;
   onCloseMobile?: () => void;
@@ -47,33 +63,49 @@ interface LeftSidebarProps {
 
 export const LeftSidebar = memo(function LeftSidebar({
   notes,
+  files = [],
   folders,
   noteTagsMap,
   activeNoteId,
+  activeFileId = null,
+  activeFolderId = null,
   expandedFolderIds,
   searchQuery,
   deferredSearchQuery,
   activeTagFilter,
   saveStatus,
+  searchInputRef,
   onSearchChange,
   onClearTagFilter,
   onSelectNote,
+  onSelectFile,
   onCreateNote,
   onCreateFolder,
+  onMoveFolder,
   onRenameFolder,
   onToggleFolder,
+  onCollapseAllFolders,
+  onExpandAllFolders,
   onDeleteNoteRequest,
+  onDeleteFileRequest,
   onDeleteFolderRequest,
   onMoveNoteToFolder,
+  onMoveFileToFolder,
+  onImportFiles,
+  onSidebarDragStart,
+  onSidebarDragEnd,
   onExportAll,
   onOpenSettings,
   onCloseMobile,
 }: LeftSidebarProps) {
   const [creatingFolder, setCreatingFolder] = useState(false);
+  const [creatingParentId, setCreatingParentId] = useState<string | null>(null);
   const [newFolderName, setNewFolderName] = useState('');
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [draggedNoteId, setDraggedNoteId] = useState<string | null>(null);
+  const [draggedFileId, setDraggedFileId] = useState<string | null>(null);
+  const [draggedFolderId, setDraggedFolderId] = useState<string | null>(null);
   const [dropTargetFolderId, setDropTargetFolderId] = useState<string | 'root' | null>(null);
 
   const expandedSet = useMemo(() => new Set(expandedFolderIds), [expandedFolderIds]);
@@ -84,10 +116,22 @@ export const LeftSidebar = memo(function LeftSidebar({
     [notes, deferredSearchQuery, activeTagFilter, noteTagsMap]
   );
 
-  const sortedFolders = useMemo(
-    () => [...folders].sort((a, b) => a.name.localeCompare(b.name)),
-    [folders]
-  );
+  const filteredFiles = useMemo(() => {
+    const q = deferredSearchQuery.trim().toLowerCase();
+    if (!q || activeTagFilter) return [];
+    return files.filter((f) => f.name.toLowerCase().includes(q));
+  }, [files, deferredSearchQuery, activeTagFilter]);
+
+  const rootFolders = useMemo(() => {
+    const knownIds = new Set(folders.map((f) => f.id));
+    return folders
+      .filter((f) => !f.parentId || !knownIds.has(f.parentId))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [folders]);
+
+  const creatingParentFolder = creatingParentId
+    ? folders.find((f) => f.id === creatingParentId) ?? null
+    : null;
 
   const notesByFolder = useMemo(() => {
     const map = new Map<string | null, Note[]>();
@@ -99,13 +143,30 @@ export const LeftSidebar = memo(function LeftSidebar({
     return map;
   }, [notes]);
 
+  const filesByFolder = useMemo(() => {
+    const map = new Map<string | null, VaultFile[]>();
+    for (const file of [...files].sort((a, b) => a.name.localeCompare(b.name))) {
+      const key = file.folderId ?? null;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(file);
+    }
+    return map;
+  }, [files]);
+
+  const startCreateFolder = (parentId: string | null) => {
+    setCreatingParentId(parentId);
+    setNewFolderName('');
+    setCreatingFolder(true);
+  };
+
   const handleCreateFolderSubmit = (e: FormEvent) => {
     e.preventDefault();
     const trimmed = newFolderName.trim();
     if (!trimmed) return;
-    onCreateFolder(trimmed, null);
+    onCreateFolder(trimmed, creatingParentId);
     setNewFolderName('');
     setCreatingFolder(false);
+    setCreatingParentId(null);
   };
 
   const handleRenameFolderSubmit = (e: FormEvent, folderId: string) => {
@@ -127,39 +188,55 @@ export const LeftSidebar = memo(function LeftSidebar({
         onDragStart={(e) => {
           setDraggedNoteId(note.id);
           e.dataTransfer.setData('text/plain', note.id);
+          e.dataTransfer.setData('text/folio-note-id', note.id);
           e.dataTransfer.effectAllowed = 'move';
+          onSidebarDragStart?.({ kind: 'note', id: note.id, label: note.title || 'Untitled' });
         }}
         onDragEnd={() => {
           setDraggedNoteId(null);
           setDropTargetFolderId(null);
+          onSidebarDragEnd?.();
         }}
         className={`group flex items-center gap-1 rounded-md pr-1 transition-colors duration-150 ${
           isActive
             ? 'bg-[var(--bg-active)] text-[var(--text-heading)]'
             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]'
         }`}
-        style={{ paddingLeft: nested ? '1.65rem' : '0.5rem' }}
+        style={{ paddingLeft: nested ? '0.6rem' : '0.5rem' }}
       >
         <button
           type="button"
-          onClick={() => {
-            onSelectNote(note.id);
+          draggable={false}
+          onClick={(e) => {
+            onSelectNote(note.id, e.ctrlKey || e.metaKey);
             onCloseMobile?.();
+          }}
+          onAuxClick={(e) => {
+            if (e.button === 1) {
+              e.preventDefault();
+              onSelectNote(note.id, true);
+            }
           }}
           className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left text-[13px] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
         >
-          <FileText
-            className={`h-3.5 w-3.5 shrink-0 transition-colors duration-150 ${
-              isActive
-                ? 'text-[var(--accent-text)]'
-                : 'text-[var(--text-faint)] group-hover:text-[var(--text-muted)]'
-            }`}
-          />
-          <span className="truncate">{note.title || 'Untitled'}</span>
+          <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center">
+            <FileText
+              className={`h-3.5 w-3.5 shrink-0 transition-colors duration-150 ${
+                isActive
+                  ? 'text-[var(--accent-text)]'
+                  : 'text-[var(--text-faint)] group-hover:text-[var(--text-muted)]'
+              }`}
+            />
+          </span>
+          <span className="truncate leading-none">{note.title || 'Untitled'}</span>
         </button>
         <button
           type="button"
-          onClick={() => onDeleteNoteRequest(note)}
+          draggable={false}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDeleteNoteRequest(note);
+          }}
           aria-label={`Delete note "${note.title}"`}
           title={`Delete "${note.title}"`}
           className="rounded p-1 text-[var(--text-faint)] opacity-0 transition-opacity duration-150 hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--accent)] group-hover:opacity-100"
@@ -170,18 +247,102 @@ export const LeftSidebar = memo(function LeftSidebar({
     );
   };
 
-  const renderFolder = (folder: Folder) => {
+  const renderFileRow = (file: VaultFile, nested = false) => {
+    const isActive = file.id === activeFileId;
+    return (
+      <div
+        key={file.id}
+        draggable={!isFiltering}
+        onDragStart={(e) => {
+          setDraggedFileId(file.id);
+          e.dataTransfer.setData('text/folio-file-id', file.id);
+          e.dataTransfer.setData('text/plain', file.name);
+          e.dataTransfer.effectAllowed = 'move';
+          onSidebarDragStart?.({ kind: 'file', id: file.id, label: file.name });
+        }}
+        onDragEnd={() => {
+          setDraggedFileId(null);
+          setDropTargetFolderId(null);
+          onSidebarDragEnd?.();
+        }}
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('button[data-delete-file]')) return;
+          onSelectFile?.(file.id, e.ctrlKey || e.metaKey);
+          onCloseMobile?.();
+        }}
+        className={`group flex cursor-pointer items-center gap-1 rounded-md pr-1 transition-colors duration-150 ${
+          isActive
+            ? 'bg-[var(--bg-active)] text-[var(--text-heading)]'
+            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]'
+        }`}
+        style={{ paddingLeft: nested ? '0.6rem' : '0.5rem' }}
+      >
+        <button
+          type="button"
+          draggable={false}
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelectFile?.(file.id, e.ctrlKey || e.metaKey);
+            onCloseMobile?.();
+          }}
+          className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-[13px] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+        >
+          <span className="shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 py-[1px] font-mono text-[9px] font-semibold uppercase leading-none text-[var(--text-muted)]">
+            {getFileBadgeLabel(file.ext)}
+          </span>
+          <span className="truncate py-0.5 leading-[1.6]">{file.name}</span>
+        </button>
+        {onDeleteFileRequest && (
+          <button
+            type="button"
+            draggable={false}
+            data-delete-file="true"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDeleteFileRequest(file);
+            }}
+            aria-label={`Delete file "${file.name}"`}
+            title={`Delete "${file.name}"`}
+            className="rounded p-1 text-[var(--text-faint)] opacity-0 transition-opacity duration-150 hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--accent)] group-hover:opacity-100"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  const renderFolder = (folder: Folder, depth = 0) => {
     const isExpanded = expandedSet.has(folder.id);
+    const childFolders = getFolderChildren(folders, folder.id);
     const folderNotes = notesByFolder.get(folder.id) ?? [];
+    const folderFiles = filesByFolder.get(folder.id) ?? [];
+    const subtreeIds = getSubtreeFolderIds(folders, folder.id);
+    const totalCount =
+      notes.filter((n) => n.folderId && subtreeIds.has(n.folderId)).length +
+      files.filter((f) => f.folderId && subtreeIds.has(f.folderId)).length;
     const isRenaming = renamingFolderId === folder.id;
     const isDropTarget = dropTargetFolderId === folder.id;
+    const hasDirectItems = childFolders.length > 0 || folderNotes.length > 0 || folderFiles.length > 0;
 
     return (
       <div
         key={folder.id}
+        draggable={!isFiltering && !isRenaming}
+        onDragStart={(e) => {
+          e.stopPropagation();
+          setDraggedFolderId(folder.id);
+          e.dataTransfer.setData('text/folio-folder-id', folder.id);
+          e.dataTransfer.effectAllowed = 'move';
+        }}
+        onDragEnd={() => {
+          setDraggedFolderId(null);
+          setDropTargetFolderId(null);
+        }}
         onDragOver={(e) => {
           e.preventDefault();
-          e.dataTransfer.dropEffect = 'move';
+          e.stopPropagation();
+          e.dataTransfer.dropEffect = e.dataTransfer.types.includes('Files') ? 'copy' : 'move';
           setDropTargetFolderId(folder.id);
         }}
         onDragLeave={() => {
@@ -189,31 +350,59 @@ export const LeftSidebar = memo(function LeftSidebar({
         }}
         onDrop={(e) => {
           e.preventDefault();
+          e.stopPropagation();
+          setDropTargetFolderId(null);
+          if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+            onImportFiles?.(e.dataTransfer.files, folder.id);
+            return;
+          }
+          const incomingFolderId = draggedFolderId || e.dataTransfer.getData('text/folio-folder-id');
+          if (incomingFolderId) {
+            setDraggedFolderId(null);
+            if (canMoveFolder(folders, incomingFolderId, folder.id)) {
+              onMoveFolder?.(incomingFolderId, folder.id);
+            }
+            return;
+          }
+          const fileId = draggedFileId || e.dataTransfer.getData('text/folio-file-id');
+          if (fileId) {
+            onMoveFileToFolder?.(fileId, folder.id);
+            setDraggedFileId(null);
+            return;
+          }
           const noteId = draggedNoteId || e.dataTransfer.getData('text/plain');
           if (noteId) onMoveNoteToFolder(noteId, folder.id);
-          setDropTargetFolderId(null);
           setDraggedNoteId(null);
         }}
         className={`rounded-md transition-colors duration-150 ${
-          isDropTarget ? 'bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]' : ''
+          isDropTarget ? 'bg-[var(--bg-hover)] ring-1 ring-[var(--border-strong)]' : ''
         }`}
       >
-        <div className="group flex items-center gap-0.5 rounded-md pr-1 transition-colors duration-150 hover:bg-[var(--bg-hover)]">
+        <div
+          className={`group flex items-center gap-0.5 rounded-md pr-1 transition-colors duration-150 hover:bg-[var(--bg-hover)] ${
+            activeFolderId === folder.id ? 'bg-[var(--bg-active)]/70' : ''
+          }`}
+        >
           <button
             type="button"
             onClick={() => onToggleFolder(folder.id)}
             aria-expanded={isExpanded}
             className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-heading)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
           >
+            <ChevronDown
+              data-expanded={isExpanded}
+              className="folder-tree-chevron h-3.5 w-3.5 shrink-0 text-[var(--text-faint)]"
+            />
             {isExpanded ? (
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--text-faint)]" />
+              <FolderOpen
+                className="h-3.5 w-3.5 shrink-0 text-[var(--accent-muted)]"
+                style={folder.color ? { color: folder.color } : undefined}
+              />
             ) : (
-              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--text-faint)]" />
-            )}
-            {isExpanded ? (
-              <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[var(--accent-muted)]" />
-            ) : (
-              <FolderIcon className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" />
+              <FolderIcon
+                className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]"
+                style={folder.color ? { color: folder.color } : undefined}
+              />
             )}
             {isRenaming ? (
               <form
@@ -238,16 +427,25 @@ export const LeftSidebar = memo(function LeftSidebar({
               </form>
             ) : (
               <>
-                <span className="truncate">{folder.name}</span>
+                <span className="truncate whitespace-nowrap py-0.5 leading-[1.6]">{folder.name}</span>
                 <span className="ml-auto pl-1 font-mono text-[11px] font-normal text-[var(--text-faint)] tabular-nums">
-                  {folderNotes.length}
+                  {totalCount}
                 </span>
               </>
             )}
           </button>
 
           {!isRenaming && (
-            <div className="flex items-center opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
+            <div className="flex max-w-0 shrink-0 items-center overflow-hidden opacity-0 transition-[max-width,opacity] duration-150 focus-within:max-w-[120px] focus-within:opacity-100 group-hover:max-w-[120px] group-hover:opacity-100">
+              <button
+                type="button"
+                onClick={() => startCreateFolder(folder.id)}
+                aria-label={`New subfolder in "${folder.name}"`}
+                title={`New subfolder in ${folder.name}`}
+                className="rounded p-1 text-[var(--text-faint)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-heading)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+              </button>
               <button
                 type="button"
                 onClick={() => onCreateNote(folder.id)}
@@ -282,25 +480,57 @@ export const LeftSidebar = memo(function LeftSidebar({
           )}
         </div>
 
-        {isExpanded && (
-          <div className="animate-pane mt-0.5 space-y-0.5">
-            {folderNotes.length > 0 ? (
-              folderNotes.map((n) => renderNoteRow(n, true))
-            ) : (
-              <p className="py-1 pl-8 text-xs text-[var(--text-faint)]">Empty folder</p>
-            )}
+        <div
+          data-expanded={isExpanded}
+          aria-hidden={!isExpanded}
+          className="folder-tree-collapse"
+        >
+          <div className="overflow-hidden">
+            <div className="ml-3 mt-0.5 space-y-0.5 border-l border-[var(--border-subtle)] pl-1.5 pb-0.5">
+              {hasDirectItems ? (
+                <>
+                  {childFolders.map((sub) => renderFolder(sub, depth + 1))}
+                  {folderNotes.map((n) => renderNoteRow(n, true))}
+                  {folderFiles.map((f) => renderFileRow(f, true))}
+                </>
+              ) : (
+                <p className="py-1 pl-2 text-xs text-[var(--text-faint)] whitespace-nowrap">
+                  Empty folder
+                </p>
+              )}
+            </div>
           </div>
-        )}
+        </div>
       </div>
     );
   };
 
   const rootNotes = notesByFolder.get(null) ?? [];
+  const rootFiles = filesByFolder.get(null) ?? [];
 
   return (
     <aside
       aria-label="Vault file explorer"
-      className="flex h-full w-full flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] transition-colors duration-180"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault();
+          setDropTargetFolderId('root');
+        }
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target && dropTargetFolderId === 'root') {
+          setDropTargetFolderId(null);
+        }
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
+        e.preventDefault();
+        setDropTargetFolderId(null);
+        onImportFiles?.(e.dataTransfer.files, null);
+      }}
+      className={`@container surface-sidebar flex h-full w-full min-w-0 flex-col overflow-hidden border-r border-[#e4e4e7] transition-colors duration-180 dark:border-[#27272a] ${
+        dropTargetFolderId === 'root' ? 'ring-1 ring-inset ring-[var(--border-strong)]' : ''
+      }`}
     >
       {/* Top Vault Header */}
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-3.5">
@@ -339,20 +569,29 @@ export const LeftSidebar = memo(function LeftSidebar({
       </div>
 
       {/* Primary action buttons & Search */}
-      <div className="space-y-2.5 border-b border-[var(--border-subtle)] p-3">
-        <div className="relative">
+      <div className="space-y-2.5 border-b border-[var(--border-subtle)] p-2.5">
+        <div className="relative min-w-0">
           <Search
             aria-hidden="true"
             className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-faint)]"
           />
           <input
+            ref={searchInputRef}
             type="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search notes..."
+            placeholder="Search notes…"
             aria-label="Search notes by title or content"
-            className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-input)] py-1.5 pr-8 pl-8 text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-faint)] transition-colors duration-150 focus:border-[var(--accent)] focus:outline-none"
+            className="min-w-0 w-full truncate rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-input)] py-1.5 pr-7 @[260px]:pr-14 pl-8 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-faint)] transition-colors duration-150 focus:border-[var(--border-strong)] focus:outline-none"
           />
+          {!searchQuery && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 font-mono text-[10px] text-[var(--text-faint)] @[260px]:inline"
+            >
+              Ctrl+P
+            </span>
+          )}
           {searchQuery && (
             <button
               type="button"
@@ -365,22 +604,44 @@ export const LeftSidebar = memo(function LeftSidebar({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-1">
           <button
             type="button"
             onClick={() => onCreateNote(null)}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-[var(--accent)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent-fg)] transition-colors duration-150 hover:bg-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] whitespace-nowrap shrink-0"
+            className="motion-press flex h-[30px] min-w-0 flex-1 items-center justify-center gap-1 rounded-lg bg-[var(--accent)] px-1.5 text-[11px] font-medium text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] whitespace-nowrap"
           >
-            <FilePlus2 className="h-3.5 w-3.5" />
+            <FilePlus2 className="h-3.5 w-3.5 shrink-0" />
             <span>New Note</span>
           </button>
           <button
             type="button"
-            onClick={() => setCreatingFolder(true)}
-            className="flex items-center justify-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] whitespace-nowrap shrink-0"
+            onClick={() => startCreateFolder(activeFolderId ?? null)}
+            aria-label="New Folder"
+            title={activeFolderId ? 'New Subfolder in current folder' : 'New Folder'}
+            className="motion-press flex h-[30px] shrink-0 items-center justify-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] whitespace-nowrap"
           >
-            <FolderPlus className="h-3.5 w-3.5" />
+            <FolderPlus className="h-3.5 w-3.5 shrink-0" />
             <span>New Folder</span>
+          </button>
+          <button
+            type="button"
+            disabled={folders.length === 0}
+            onClick={() => {
+              if (expandedFolderIds.length > 0) {
+                onCollapseAllFolders();
+              } else {
+                onExpandAllFolders?.();
+              }
+            }}
+            aria-label={expandedFolderIds.length > 0 ? 'Collapse All Folders' : 'Expand All Folders'}
+            title={expandedFolderIds.length > 0 ? 'Collapse All Folders' : 'Expand All Folders'}
+            className="motion-press flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[var(--border-subtle)] disabled:hover:bg-[var(--bg-surface)] disabled:hover:text-[var(--text-secondary)]"
+          >
+            {expandedFolderIds.length > 0 ? (
+              <ChevronsDownUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronsUpDown className="h-3.5 w-3.5" />
+            )}
           </button>
         </div>
 
@@ -410,11 +671,16 @@ export const LeftSidebar = memo(function LeftSidebar({
             type="text"
             value={newFolderName}
             onChange={(e) => setNewFolderName(e.target.value)}
-            placeholder="Folder name..."
+            placeholder={
+              creatingParentFolder
+                ? `Subfolder in "${creatingParentFolder.name}"...`
+                : 'Folder name...'
+            }
             aria-label="New folder name"
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 setCreatingFolder(false);
+                setCreatingParentId(null);
                 setNewFolderName('');
               }
             }}
@@ -432,16 +698,31 @@ export const LeftSidebar = memo(function LeftSidebar({
       {/* Note / Folder Tree */}
       <nav aria-label="Notes and folders" className="flex-1 overflow-y-auto px-2 py-2.5">
         <div className="mb-1.5 flex items-center justify-between px-2 text-xs text-[var(--text-muted)]">
-          <span>{isFiltering ? 'Search results' : 'Files'}</span>
+          <div className="flex items-center gap-1">
+            <span>{isFiltering ? 'Search results' : 'Files'}</span>
+            {!isFiltering && (
+              <button
+                type="button"
+                onClick={onCollapseAllFolders}
+                disabled={expandedFolderIds.length === 0}
+                title="Collapse all folders"
+                aria-label="Collapse all folders"
+                className="flex h-5 w-5 items-center justify-center rounded text-[var(--text-faint)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-[var(--text-faint)]"
+              >
+                <ChevronsDownUp className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
           <span className="font-mono text-[11px] tabular-nums">
-            {isFiltering ? filteredNotes.length : notes.length}
+            {isFiltering ? filteredNotes.length + filteredFiles.length : notes.length + files.length}
           </span>
         </div>
 
         {isFiltering ? (
-          filteredNotes.length > 0 ? (
+          filteredNotes.length > 0 || filteredFiles.length > 0 ? (
             <div className="space-y-0.5">
               {filteredNotes.map((note) => renderNoteRow(note, false))}
+              {filteredFiles.map((file) => renderFileRow(file, false))}
             </div>
           ) : (
             <div className="px-3 py-8 text-center">
@@ -460,7 +741,7 @@ export const LeftSidebar = memo(function LeftSidebar({
           )
         ) : (
           <div className="space-y-1">
-            {sortedFolders.map((folder) => renderFolder(folder))}
+            {rootFolders.map((folder) => renderFolder(folder, 0))}
 
             <div
               onDragOver={(e) => {
@@ -472,19 +753,37 @@ export const LeftSidebar = memo(function LeftSidebar({
               }}
               onDrop={(e) => {
                 e.preventDefault();
+                setDropTargetFolderId(null);
+                if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                  onImportFiles?.(e.dataTransfer.files, null);
+                  return;
+                }
+                const incomingFolderId =
+                  draggedFolderId || e.dataTransfer.getData('text/folio-folder-id');
+                if (incomingFolderId) {
+                  setDraggedFolderId(null);
+                  onMoveFolder?.(incomingFolderId, null);
+                  return;
+                }
+                const fileId = draggedFileId || e.dataTransfer.getData('text/folio-file-id');
+                if (fileId) {
+                  onMoveFileToFolder?.(fileId, null);
+                  setDraggedFileId(null);
+                  return;
+                }
                 const noteId = draggedNoteId || e.dataTransfer.getData('text/plain');
                 if (noteId) onMoveNoteToFolder(noteId, null);
-                setDropTargetFolderId(null);
                 setDraggedNoteId(null);
               }}
               className={`space-y-0.5 rounded-md pt-0.5 ${
-                dropTargetFolderId === 'root' ? 'bg-[var(--accent-soft)] ring-1 ring-[var(--accent)]' : ''
+                dropTargetFolderId === 'root' ? 'bg-[var(--bg-hover)] ring-1 ring-[var(--border-strong)]' : ''
               }`}
             >
               {rootNotes.map((note) => renderNoteRow(note, false))}
+              {rootFiles.map((file) => renderFileRow(file, false))}
             </div>
 
-            {notes.length === 0 && folders.length === 0 && (
+            {notes.length === 0 && folders.length === 0 && files.length === 0 && (
               <div className="px-3 py-8 text-center">
                 <p className="text-xs text-[var(--text-muted)]">Your vault is empty.</p>
                 <button

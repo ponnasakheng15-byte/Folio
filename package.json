@@ -20,12 +20,21 @@
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
+    "date-holidays": "^4.0.1",
+    "dictionary-en": "^4.0.0",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "highlight.js": "^11.13.0",
+    "jszip": "^3.10.2",
     "lucide-react": "^0.546.0",
+    "mammoth": "^1.13.1",
+    "nspell": "^2.1.5",
+    "pdfjs-dist": "^6.5.438",
+    "prettier": "^3.10.3",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^8.3.0",
-    "express": "^4.21.2",
-    "dotenv": "^17.2.3"
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
@@ -39,5 +48,24 @@
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
     "@types/express": "^4.17.21"
+  },
+  "build": {
+    "appId": "app.folio.notes",
+    "productName": "Folio",
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Folio"
+    }
   }
 }

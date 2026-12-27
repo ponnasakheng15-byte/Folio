@@ -4,37 +4,57 @@ A local-first Markdown note-taking workspace inspired by Obsidian. Write notes i
 
 No backend, accounts, or API keys are required — all notes, folders, and layout preferences persist automatically in `localStorage`.
 
+## Installation
+
+### Windows Desktop App (Recommended)
+
+Download the latest `.exe` from this repository's **Releases** page:
+
+- **`Folio-Setup-x.x.x-x64.exe`** — Standard installer (adds Start Menu & desktop shortcuts)
+- **`Folio-Portable-x.x.x-x64.exe`** — Standalone portable app (runs without installing)
+
+> **Windows SmartScreen Notice:** Because Folio is currently unsigned, Windows SmartScreen may show *"Windows protected your PC"* on first launch. Click **More info → Run anyway** to start the app.
+
+For building from source or running in a browser, jump to the [Full Installation Guide (Command Line)](#full-installation-guide-command-line) below.
+
 ## Features
 
-- **Three-Pane Dark Workspace**
-  - **Left Sidebar**: Collapsible file explorer with nested folders, inline folder renaming, drag-and-drop note organization, live title/content search, and tag filtering.
-  - **Center Pane**: Toggle between **Write**, **Split** (side-by-side), and **Preview** modes with inline formatting controls, monospace code blocks (with copy buttons), tables, blockquotes, and interactive task checkboxes.
-  - **Right Sidebar**: Collapsible **Connections** panel displaying **Backlinks** (with line context snippets), **Outgoing Links** (distinguishing existing vs. unresolved notes), and a **Tag Explorer** (`#tag`).
-- **Bi-Directional `[[Wiki-Links]]`**
-  - Supports both `[[Note Title]]` and aliased `[[Note Title|Custom Label]]` syntax.
-  - Typing `[[` triggers an inline autocomplete dropdown of existing notes (plus an option to create a new note on selection).
-  - Clicking an unresolved link automatically creates a new note with that title and opens it.
-  - Renaming a note updates matching `[[wiki-links]]` across your vault while preserving aliases.
-- **Interactive Graph View**
-  - Force-directed HTML5 Canvas visualization of your notes and links.
-  - Supports **Global** and **Local** scopes, unresolved-link toggling, node search highlighting, hover neighbor isolation, node dragging, pan/zoom, and fit-to-view.
-  - Clicking any node opens that note (or creates it if unresolved).
-- **Local Persistence & Export**
-  - Saves automatically to `localStorage` under `folio-vault-v1`.
-  - Ships with five interconnected sample notes (`Welcome`, `Daily Notes`, `Project Ideas`, `Markdown Guide`, and `Knowledge Graph`) across folders on first load, plus a reset option.
-  - Export either the current note or the entire vault as `.md` files.
-- **Responsive Layout**
-  - Adapts to smaller screens with slide-over drawer navigation for the file explorer and connections panels.
+- **Multi-Tab Workspace & Split Panes**
+  - Slim left ribbon bar for **Home** (Visual Folders Dashboard), **Notes**, **Board** (Infinite Canvas), **Calendar**, **Graph**, and **Settings**.
+  - Open notes, Home, Calendar, Graph, and Boards in tabs or side-by-side split panes with boundary-enforced resizable panels.
+  - Seamless native Windows title bar merged into the app header and synced dynamically with your active theme.
+- **Markdown Editor, Code Blocks & Spellcheck**
+  - Toggle between **Write**, **Split**, and **Preview** modes with Undo/Redo history, formatting toolbar, `<u>underline</u>`, `==highlight==`, tables, and interactive checkboxes.
+  - Automatic code language detection with VS Code–style Light/Dark syntax highlighting plus one-click **Format** (Prettier) and **Copy** buttons.
+  - Smart spellchecker that ignores code blocks, URLs, paths, `#tags`, and `[[wiki-links]]`, offering inline suggestions or optional auto-correct for common typos.
+- **Visual Home, Calendar & Infinite Board**
+  - **Home Dashboard**: Stacked-card folder grid with custom colors, drag-and-drop note organization, live search, and clickable folder breadcrumbs.
+  - **Calendar View**: Stacked note preview pills inside each date cell plus per-date custom highlight colors persisted locally.
+  - **User Board**: Infinite pan-and-zoom canvas supporting sticky notes, freehand drawing (pen/marker/highlighter/eraser), arrows, pasted images (`Ctrl/Cmd + V`), and Blueprint/Dot/Grid/Paper backgrounds.
+- **Bi-Directional `[[Wiki-Links]]` & Graph View**
+  - Supports `[[Note Title]]` and `[[Note Title|Alias]]` with autocomplete, auto-creation of unresolved notes, automatic rename updates, and an interactive force-directed Graph View.
+- **Local Persistence & Clean Start**
+  - Fresh installs start cleanly with zero default folders and a single `Welcome` guide note.
+  - Saves automatically to `localStorage` and supports exporting notes as JSON or a Markdown ZIP archive.
 
 ## Keyboard Shortcuts
 
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl/Cmd + N` | Create a new note |
+| `Ctrl/Cmd + T` / `Ctrl/Cmd + W` | Open a new tab / Close active tab |
+| `Ctrl/Cmd + Tab` | Switch to the next tab |
+| `Ctrl/Cmd + P` or `Ctrl/Cmd + O` | Quick search notes |
+| `Ctrl/Cmd + S` | Save immediately |
 | `Ctrl/Cmd + E` | Cycle between Write, Split, and Preview modes |
-| `Ctrl/Cmd + G` | Toggle the interactive Graph View |
+| `Ctrl/Cmd + G` | Open Graph View |
+| `Ctrl/Cmd + Shift + C` | Open Calendar View |
 | `Ctrl/Cmd + \` | Collapse or expand the left file explorer |
-| `Escape` | Close autocomplete, Graph View, modals, or mobile drawers |
+| `Ctrl/Cmd + ,` | Open Settings |
+| `Ctrl/Cmd + Z` / `Ctrl/Cmd + Y` | Undo / Redo |
+| `Ctrl/Cmd + B` / `I` / `U` / `K` | Bold / Italic / Underline / Insert Link |
+| `Ctrl/Cmd + .` | Open spellcheck suggestion menu |
+| `Escape` | Close autocomplete, popovers, modals, or mobile drawers |
 
 Inside the `[[` autocomplete menu, use `ArrowUp` / `ArrowDown` to navigate and `Enter` or `Tab` to insert the selected link.
 

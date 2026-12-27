@@ -1,5 +1,5 @@
-import { memo, useMemo, useState, type ReactNode } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Check, Copy, Sparkles } from 'lucide-react';
 import {
   parseInline,
   parseMarkdownBlocks,
@@ -7,48 +7,141 @@ import {
   type MarkdownBlock,
 } from '../utils/markdown';
 import { normalizeTitle } from '../utils/vault';
+import {
+  canPrettierFormat,
+  formatCodeWithPrettier,
+  highlightCode,
+} from '../utils/codeHighlight';
 
 interface MarkdownPreviewProps {
   content: string;
   existingTitles: Set<string>;
+  autoFormatCode?: boolean;
   onOpenWikiLink: (title: string) => void;
   onSelectTag: (tag: string) => void;
   onToggleTask?: (lineIndex: number) => void;
+  onNotify?: (message: string) => void;
+  onReplaceCodeBlock?: (originalCode: string, formattedCode: string, blockLine: number) => void;
 }
 
-function CodeBlock({ language, code }: { language: string; code: string }) {
+function CodeBlock({
+  language,
+  code,
+  line,
+  autoFormatCode,
+  onNotify,
+  onReplaceCodeBlock,
+}: {
+  language: string;
+  code: string;
+  line: number;
+  autoFormatCode?: boolean;
+  onNotify?: (message: string) => void;
+  onReplaceCodeBlock?: (originalCode: string, formattedCode: string, blockLine: number) => void;
+}) {
   const [copied, setCopied] = useState(false);
+  const [formatting, setFormatting] = useState(false);
+  const [displayCode, setDisplayCode] = useState(code);
+
+  useEffect(() => {
+    setDisplayCode(code);
+  }, [code]);
+
+  const highlighted = useMemo(
+    () => highlightCode(displayCode, language),
+    [displayCode, language]
+  );
+
+  const effectiveLang = highlighted.language || language || 'plain';
+  const formattable = canPrettierFormat(effectiveLang);
+
+  useEffect(() => {
+    if (!autoFormatCode || !formattable) return;
+    let cancelled = false;
+    formatCodeWithPrettier(code, effectiveLang).then((res) => {
+      if (!cancelled && res.ok && res.formatted !== code) {
+        setDisplayCode(res.formatted);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [autoFormatCode, code, effectiveLang, formattable]);
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(code);
+      await navigator.clipboard.writeText(displayCode);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
-      // Clipboard API may be unavailable in restricted frames
+      onNotify?.('Unable to access clipboard.');
+    }
+  };
+
+  const handleFormat = async () => {
+    if (formatting) return;
+    setFormatting(true);
+    const res = await formatCodeWithPrettier(displayCode, effectiveLang);
+    setFormatting(false);
+    if (res.ok) {
+      setDisplayCode(res.formatted);
+      if (onReplaceCodeBlock && res.formatted !== code) {
+        onReplaceCodeBlock(code, res.formatted, line);
+      }
+      onNotify?.(res.formatted === code ? 'Code is already cleanly formatted' : `Formatted ${effectiveLang}`);
+    } else {
+      onNotify?.(res.error ?? 'Could not format code snippet');
     }
   };
 
   return (
     <div className="my-5 overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-code)]">
-      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3.5 py-1.5 text-xs text-[var(--text-muted)]">
-        <span className="font-mono">{language || 'text'}</span>
-        <button
-          type="button"
-          onClick={handleCopy}
-          aria-label={copied ? 'Code copied' : 'Copy code block'}
-          className="inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-xs text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] whitespace-nowrap shrink-0"
-        >
-          {copied ? (
-            <Check className="h-3.5 w-3.5 text-[var(--accent-text)]" />
-          ) : (
-            <Copy className="h-3.5 w-3.5" />
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3.5 py-1.5 text-xs text-[var(--text-muted)]">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-mono font-medium text-[var(--text-secondary)]">
+            {effectiveLang}
+          </span>
+          {highlighted.autoDetected && effectiveLang !== 'plain' && (
+            <span className="font-mono text-[10px] text-[var(--text-faint)]">auto</span>
           )}
-          <span>{copied ? 'Copied' : 'Copy'}</span>
-        </button>
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={handleFormat}
+            disabled={!formattable || formatting}
+            aria-label="Format code block"
+            title={
+              formattable
+                ? `Format ${effectiveLang} with Prettier`
+                : `Formatting unavailable for ${effectiveLang}`
+            }
+            className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+          >
+            <Sparkles className="h-3 w-3 text-[var(--accent-text)]" />
+            <span>{formatting ? 'Formatting…' : 'Format'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleCopy}
+            aria-label={copied ? 'Code copied' : 'Copy code block'}
+            className="inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-xs text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)] focus-visible:outline-2 focus-visible:outline-[var(--accent)] whitespace-nowrap shrink-0"
+          >
+            {copied ? (
+              <Check className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" />
+            )}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
+          </button>
+        </div>
       </div>
-      <pre className="overflow-x-auto p-4 font-mono text-[0.86em] leading-relaxed text-[var(--text-primary)]">
-        <code>{code}</code>
+      <pre className="overflow-x-auto p-4 font-mono text-[0.86em] leading-relaxed">
+        <code
+          className={`hljs language-${effectiveLang}`}
+          // Output is strictly generated by highlight.js which HTML-escapes all source code tokens
+          dangerouslySetInnerHTML={{ __html: highlighted.html }}
+        />
       </pre>
     </div>
   );
@@ -84,24 +177,32 @@ function renderInlineTokens(
             {renderInlineTokens(token.children, key, existingTitles, onOpenWikiLink, onSelectTag)}
           </del>
         );
+      case 'underline':
+        return (
+          <u key={key} className="underline decoration-1 underline-offset-[3px] text-[var(--text-heading)]">
+            {renderInlineTokens(token.children, key, existingTitles, onOpenWikiLink, onSelectTag)}
+          </u>
+        );
       case 'highlight':
         return (
           <mark
             key={key}
-            className="rounded-sm bg-[var(--accent-soft)] px-1 py-0.5 text-[var(--text-heading)]"
+            data-md-highlight="true"
+            className="rounded-sm bg-[var(--accent-soft)] px-1 py-0.5"
           >
             {renderInlineTokens(token.children, key, existingTitles, onOpenWikiLink, onSelectTag)}
           </mark>
         );
       case 'styled':
         return token.styleKind === 'color' ? (
-          <span key={key} style={{ color: token.color }}>
+          <span key={key} data-md-color={token.color} style={{ color: token.color }}>
             {renderInlineTokens(token.children, key, existingTitles, onOpenWikiLink, onSelectTag)}
           </span>
         ) : (
           <mark
             key={key}
-            style={{ backgroundColor: token.color, color: '#111827' }}
+            data-md-bg={token.color}
+            style={{ backgroundColor: token.color }}
             className="rounded-sm px-1 py-0.5"
           >
             {renderInlineTokens(token.children, key, existingTitles, onOpenWikiLink, onSelectTag)}
@@ -165,9 +266,12 @@ function renderBlock(
   block: MarkdownBlock,
   idx: number,
   existingTitles: Set<string>,
+  autoFormatCode: boolean | undefined,
   onOpenWikiLink: (title: string) => void,
   onSelectTag: (tag: string) => void,
-  onToggleTask?: (lineIndex: number) => void
+  onToggleTask?: (lineIndex: number) => void,
+  onNotify?: (message: string) => void,
+  onReplaceCodeBlock?: (originalCode: string, formattedCode: string, blockLine: number) => void
 ): ReactNode {
   const inline = (text: string, prefix: string) =>
     renderInlineTokens(parseInline(text), prefix, existingTitles, onOpenWikiLink, onSelectTag);
@@ -175,7 +279,7 @@ function renderBlock(
   switch (block.type) {
     case 'heading': {
       const headingClasses: Record<number, string> = {
-        1: 'mt-2 mb-4 text-[1.8em] font-semibold tracking-tight leading-tight text-[var(--text-heading)] text-balance',
+        1: 'mt-2 mb-4 text-[1.8em] font-semibold tracking-tight leading-[1.45] text-[var(--text-heading)] text-balance',
         2: 'mt-8 mb-3 border-b border-[var(--border-subtle)] pb-2 text-[1.35em] font-semibold tracking-tight text-[var(--text-heading)]',
         3: 'mt-6 mb-2.5 text-[1.12em] font-semibold text-[var(--text-heading)]',
         4: 'mt-5 mb-2 text-[1em] font-semibold text-[var(--text-primary)]',
@@ -203,7 +307,17 @@ function renderBlock(
       );
     }
     case 'code':
-      return <CodeBlock key={`c-${idx}`} language={block.language} code={block.code} />;
+      return (
+        <CodeBlock
+          key={`c-${idx}`}
+          language={block.language}
+          code={block.code}
+          line={block.line}
+          autoFormatCode={autoFormatCode}
+          onNotify={onNotify}
+          onReplaceCodeBlock={onReplaceCodeBlock}
+        />
+      );
     case 'hr':
       return <hr key={`hr-${idx}`} className="my-7 border-t border-[var(--border-subtle)]" />;
     case 'blockquote':
@@ -316,15 +430,21 @@ function renderBlock(
 export const MarkdownPreview = memo(function MarkdownPreview({
   content,
   existingTitles,
+  autoFormatCode,
   onOpenWikiLink,
   onSelectTag,
   onToggleTask,
+  onNotify,
+  onReplaceCodeBlock,
 }: MarkdownPreviewProps) {
   const blocks = useMemo(() => parseMarkdownBlocks(content), [content]);
 
   if (!content.trim()) {
     return (
-      <div className="editor-prose mx-auto py-12 text-[var(--text-muted)]">
+      <div
+        spellCheck={false}
+        className="editor-prose mx-auto py-12 text-[var(--text-muted)]"
+      >
         Start writing Markdown to see a live preview here. Use{' '}
         <code className="rounded border border-[var(--border-subtle)] bg-[var(--bg-code)] px-1.5 py-0.5 font-mono text-[0.85em] text-[var(--accent-text)]">
           [[Note Title]]
@@ -339,9 +459,22 @@ export const MarkdownPreview = memo(function MarkdownPreview({
   }
 
   return (
-    <article className="editor-prose mx-auto w-full pb-24 transition-[max-width] duration-150">
+    <article
+      spellCheck={false}
+      className="editor-prose mx-auto w-full pb-24 transition-[max-width] duration-150"
+    >
       {blocks.map((block, idx) =>
-        renderBlock(block, idx, existingTitles, onOpenWikiLink, onSelectTag, onToggleTask)
+        renderBlock(
+          block,
+          idx,
+          existingTitles,
+          autoFormatCode,
+          onOpenWikiLink,
+          onSelectTag,
+          onToggleTask,
+          onNotify,
+          onReplaceCodeBlock
+        )
       )}
     </article>
   );

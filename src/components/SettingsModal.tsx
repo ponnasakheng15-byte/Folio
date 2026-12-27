@@ -5,6 +5,7 @@ import {
   FileArchive,
   FileJson,
   FileText,
+  Keyboard,
   Palette,
   RotateCcw,
   Save,
@@ -20,6 +21,12 @@ import type {
 } from '../types/settings';
 import { BUILT_IN_THEMES, normalizeHexColor } from '../utils/themes';
 import { resolveFontCss, sanitizeFontName } from '../utils/settings';
+import {
+  DEFAULT_SYNTAX_PALETTE_ID,
+  SYNTAX_PALETTE_PRESETS,
+  getPresetSyntaxColors,
+  type SyntaxColorSet,
+} from '../utils/markdownHighlight';
 import { useAnimatedPresence } from '../hooks/useAnimatedPresence';
 
 interface SettingsModalProps {
@@ -44,16 +51,56 @@ interface SettingsModalProps {
 }
 
 const FONT_OPTIONS: { id: FontChoice; label: string }[] = [
+  { id: 'mono', label: 'Typiqal Mono' },
   { id: 'sans', label: 'Sans-serif' },
   { id: 'serif', label: 'Serif' },
-  { id: 'mono', label: 'Monospace' },
   { id: 'custom', label: 'Custom Font' },
 ];
 
 const TABS: { id: SettingsTab; label: string; icon: typeof Palette }[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'editor', label: 'Editor', icon: Type },
+  { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
   { id: 'data', label: 'Data & Storage', icon: Database },
+];
+
+const SHORTCUT_GROUPS = [
+  {
+    title: 'Notes & Tabs',
+    items: [
+      { keys: 'Ctrl/Cmd + N', action: 'Create a new note' },
+      { keys: 'Ctrl/Cmd + T', action: 'Open a new tab' },
+      { keys: 'Ctrl/Cmd + W', action: 'Close current tab' },
+      { keys: 'Ctrl/Cmd + Tab', action: 'Switch to next tab' },
+      { keys: 'Ctrl/Cmd + P / O', action: 'Quick search notes' },
+      { keys: 'Ctrl/Cmd + S', action: 'Save immediately' },
+    ],
+  },
+  {
+    title: 'Editor & Formatting',
+    items: [
+      { keys: 'Ctrl/Cmd + Z', action: 'Undo' },
+      { keys: 'Ctrl/Cmd + Y / Shift + Z', action: 'Redo' },
+      { keys: 'Ctrl/Cmd + B', action: 'Bold text' },
+      { keys: 'Ctrl/Cmd + I', action: 'Italic text' },
+      { keys: 'Ctrl/Cmd + U', action: 'Underline text' },
+      { keys: 'Ctrl/Cmd + K', action: 'Insert link' },
+      { keys: 'Ctrl/Cmd + Shift + X', action: 'Strikethrough' },
+      { keys: 'Ctrl/Cmd + Shift + H', action: 'Highlight ==text==' },
+      { keys: 'Ctrl/Cmd + .', action: 'Open spelling suggestions' },
+    ],
+  },
+  {
+    title: 'Views & App',
+    items: [
+      { keys: 'Ctrl/Cmd + E', action: 'Cycle Rich / Split / Markdown' },
+      { keys: 'Ctrl/Cmd + \\', action: 'Toggle file explorer sidebar' },
+      { keys: 'Ctrl/Cmd + G', action: 'Open Graph View' },
+      { keys: 'Ctrl/Cmd + Shift + C', action: 'Open Calendar View' },
+      { keys: 'Ctrl/Cmd + ,', action: 'Open Settings' },
+      { keys: 'Escape', action: 'Close active modal or popover' },
+    ],
+  },
 ];
 
 export function SettingsModal({
@@ -73,7 +120,7 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const [customThemeName, setCustomThemeName] = useState('');
-  const { rendered, phase } = useAnimatedPresence(open, 300);
+  const { rendered, phase } = useAnimatedPresence(open, 155);
 
   useEffect(() => {
     if (open) {
@@ -94,6 +141,26 @@ export function SettingsModal({
   }, [open, onClose]);
 
   if (!rendered) return null;
+
+  const activeThemePreset = BUILT_IN_THEMES.find((t) => t.id === settings.activeThemeId);
+  const isDarkTheme = activeThemePreset
+    ? activeThemePreset.tokens.isDark
+    : settings.activeThemeId !== 'clean-light';
+  const resolvedSyntaxColors: SyntaxColorSet =
+    settings.syntaxPaletteId === 'custom'
+      ? settings.customSyntaxColors
+      : getPresetSyntaxColors(settings.syntaxPaletteId, isDarkTheme);
+
+  const updateSyntaxColor = (key: keyof SyntaxColorSet, value: string) => {
+    const nextColors: SyntaxColorSet = {
+      ...resolvedSyntaxColors,
+      [key]: normalizeHexColor(value, resolvedSyntaxColors[key]),
+    };
+    onUpdateSettings({
+      syntaxPaletteId: 'custom',
+      customSyntaxColors: nextColors,
+    });
+  };
 
   const updateDraftColor = (key: keyof CustomThemePalette, value: string) => {
     const nextDraft: CustomThemePalette = {
@@ -133,7 +200,7 @@ export function SettingsModal({
       onClick={onClose}
       className={`${
         phase === 'closing' ? 'animate-backdrop-exit pointer-events-none' : 'animate-backdrop'
-      } fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-3 sm:p-6 backdrop-blur-[2px]`}
+      } fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-3 sm:p-6 backdrop-blur-sm`}
     >
       <div
         role="dialog"
@@ -142,12 +209,12 @@ export function SettingsModal({
         onClick={(e) => e.stopPropagation()}
         className={`${
           phase === 'closing' ? 'animate-modal-exit' : 'animate-modal'
-        } flex max-h-[88dvh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] text-[var(--text-primary)] shadow-2xl shadow-black/40 sm:h-[580px] sm:flex-row`}
+        } surface-popover flex max-h-[88dvh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-[var(--border-strong)] text-[var(--text-primary)] shadow-2xl shadow-black/45 sm:h-[580px] sm:flex-row`}
       >
         {/* Left Tab Navigation */}
         <nav
           aria-label="Settings sections"
-          className="flex shrink-0 flex-row gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-sidebar)] p-2 sm:w-52 sm:flex-col sm:border-r sm:border-b-0 sm:p-3"
+          className="surface-sidebar flex shrink-0 flex-row gap-1 border-b border-[var(--border-subtle)] p-2 sm:w-52 sm:flex-col sm:border-r sm:border-b-0 sm:p-3"
         >
           <div className="hidden px-2.5 pt-1 pb-2.5 text-xs font-medium text-[var(--text-muted)] sm:block">
             <h2 id="settings-modal-title" className="text-sm font-semibold text-[var(--text-heading)]">
@@ -464,6 +531,47 @@ export function SettingsModal({
                     </div>
                   )}
                 </section>
+
+                {/* Workspace Preferences */}
+                <section className="border-t border-[var(--border-subtle)] pt-5">
+                  <div className="mb-3">
+                    <h4 className="text-[13px] font-semibold text-[var(--text-heading)]">
+                      Home &amp; Workspace
+                    </h4>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-3">
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-medium text-[var(--text-heading)]">
+                        Show Quick Access on Home
+                      </div>
+                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                        Display unfiled notes, boards, and files below your folders on the Home dashboard.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={settings.showQuickAccessOnHome}
+                      aria-label="Show Quick Access on Home"
+                      onClick={() =>
+                        onUpdateSettings({ showQuickAccessOnHome: !settings.showQuickAccessOnHome })
+                      }
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
+                        settings.showQuickAccessOnHome
+                          ? 'border-[var(--accent)] bg-[var(--accent)]'
+                          : 'border-[var(--border-strong)] bg-[var(--bg-active)]'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 rounded-full transition-transform duration-150 ${
+                          settings.showQuickAccessOnHome
+                            ? 'translate-x-[18px] bg-[var(--accent-fg)]'
+                            : 'translate-x-[2px] bg-[var(--text-muted)]'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </section>
               </div>
             )}
 
@@ -616,6 +724,229 @@ export function SettingsModal({
                   </div>
                 </section>
 
+                {/* Code Formatting & Spellchecker */}
+                <section className="space-y-4 border-t border-[var(--border-subtle)] pt-4">
+                  <label className="flex cursor-pointer items-center justify-between gap-3">
+                    <div>
+                      <span className="block text-[13px] font-semibold text-[var(--text-heading)]">
+                        Auto-format code blocks in Rich / Preview
+                      </span>
+                      <span className="block text-xs text-[var(--text-muted)]">
+                        Automatically prettify supported HTML, CSS, JS, TS, and JSON blocks.
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={settings.autoFormatCode}
+                      onChange={(e) => onUpdateSettings({ autoFormatCode: e.target.checked })}
+                      style={{ accentColor: 'var(--accent)' }}
+                      className="h-4 w-4 shrink-0 cursor-pointer"
+                    />
+                  </label>
+
+                  <div>
+                    <h4 className="text-[13px] font-semibold text-[var(--text-heading)]">
+                      Spellcheck Mode
+                    </h4>
+                    <p className="mt-0.5 mb-2 text-xs text-[var(--text-muted)]">
+                      Ignores code blocks, URLs, file paths, #tags, and [[wiki-links]].
+                    </p>
+                    <div className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-input)] p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => onUpdateSettings({ spellcheckMode: 'suggest' })}
+                        aria-pressed={settings.spellcheckMode === 'suggest'}
+                        className={`rounded px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                          settings.spellcheckMode === 'suggest'
+                            ? 'bg-[var(--bg-active)] text-[var(--text-heading)]'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        Underline &amp; Suggest Only
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onUpdateSettings({ spellcheckMode: 'autocorrect' })}
+                        aria-pressed={settings.spellcheckMode === 'autocorrect'}
+                        className={`rounded px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                          settings.spellcheckMode === 'autocorrect'
+                            ? 'bg-[var(--bg-active)] text-[var(--text-heading)]'
+                            : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        Auto-Correct Common Typos
+                      </button>
+                    </div>
+                  </div>
+
+                  {settings.customDictionary.length > 0 && (
+                    <div>
+                      <div className="mb-1.5 text-xs font-medium text-[var(--text-muted)]">
+                        Custom Dictionary ({settings.customDictionary.length})
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {settings.customDictionary.map((word) => (
+                          <button
+                            key={word}
+                            type="button"
+                            onClick={() =>
+                              onUpdateSettings({
+                                customDictionary: settings.customDictionary.filter((w) => w !== word),
+                              })
+                            }
+                            title={`Remove "${word}" from dictionary`}
+                            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)] hover:border-[var(--danger)]/50 hover:text-[var(--danger)]"
+                          >
+                            <span>{word}</span>
+                            <X className="h-2.5 w-2.5" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </section>
+
+                {/* Markdown Syntax Colors */}
+                <section className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h4 className="text-[13px] font-semibold text-[var(--text-heading)]">
+                        Markdown Syntax Colors
+                      </h4>
+                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                        Subtly colorize headings, emphasis, links, tags, lists, and code in Markdown mode.
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      aria-label="Enable Markdown syntax highlighting"
+                      checked={settings.syntaxHighlightEnabled}
+                      onChange={(e) =>
+                        onUpdateSettings({ syntaxHighlightEnabled: e.target.checked })
+                      }
+                      style={{ accentColor: 'var(--accent)' }}
+                      className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer"
+                    />
+                  </div>
+
+                  {settings.syntaxHighlightEnabled && (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {SYNTAX_PALETTE_PRESETS.map((preset) => {
+                          const selected = settings.syntaxPaletteId === preset.id;
+                          const colors = isDarkTheme ? preset.dark : preset.light;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() =>
+                                onUpdateSettings({
+                                  syntaxPaletteId: preset.id,
+                                  customSyntaxColors: { ...colors },
+                                })
+                              }
+                              className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors sm:last:col-span-2 ${
+                                selected
+                                  ? 'border-[var(--accent)] bg-[var(--bg-active)]'
+                                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="truncate text-xs font-medium text-[var(--text-heading)]">
+                                  {preset.name}
+                                </div>
+                                <div className="mt-1 flex items-center gap-1">
+                                  {[
+                                    colors.headings,
+                                    colors.emphasis,
+                                    colors.links,
+                                    colors.tags,
+                                    colors.listsCode,
+                                    colors.underline,
+                                    colors.strikethrough,
+                                    colors.highlight,
+                                  ].map((hex, i) => (
+                                    <span
+                                      key={i}
+                                      className="h-2.5 w-2.5 rounded-sm border border-black/20"
+                                      style={{ backgroundColor: hex }}
+                                    />
+                                  ))}
+                                </div>
+                              </div>
+                              {selected && (
+                                <Check className="h-3.5 w-3.5 shrink-0 text-[var(--accent-text)]" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {(
+                          [
+                            { key: 'headings', label: 'Headings' },
+                            { key: 'emphasis', label: 'Emphasis' },
+                            { key: 'links', label: 'Links' },
+                            { key: 'tags', label: 'Tags' },
+                            { key: 'listsCode', label: 'Lists/Code' },
+                            { key: 'underline', label: 'Underline' },
+                            { key: 'strikethrough', label: 'Strikethrough' },
+                            { key: 'highlight', label: 'Highlight' },
+                          ] as const
+                        ).map(({ key, label }) => (
+                          <label
+                            key={key}
+                            className="flex flex-col gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 text-[11px]"
+                          >
+                            <span className="truncate font-medium text-[var(--text-secondary)]">
+                              {label}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="color"
+                                value={normalizeHexColor(resolvedSyntaxColors[key], '#a1a1aa')}
+                                onChange={(e) => updateSyntaxColor(key, e.target.value)}
+                                aria-label={`${label} syntax color`}
+                                className="h-6 w-7 shrink-0 cursor-pointer rounded border border-[var(--border-strong)] bg-transparent p-0"
+                              />
+                              <span className="truncate font-mono text-[10px] text-[var(--text-muted)]">
+                                {resolvedSyntaxColors[key].toUpperCase()}
+                              </span>
+                            </div>
+                          </label>
+                        ))}
+                      </div>
+
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] text-[var(--text-faint)]">
+                          {settings.syntaxPaletteId === 'custom'
+                            ? 'Using custom syntax palette'
+                            : `Adapts automatically for ${isDarkTheme ? 'Dark' : 'Light'} mode`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateSettings({
+                              syntaxHighlightEnabled: true,
+                              syntaxPaletteId: DEFAULT_SYNTAX_PALETTE_ID,
+                              customSyntaxColors: getPresetSyntaxColors(
+                                DEFAULT_SYNTAX_PALETTE_ID,
+                                isDarkTheme
+                              ),
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          Reset to Default
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </section>
+
                 {/* Live Typography Preview */}
                 <section className="border-t border-[var(--border-subtle)] pt-4">
                   <h4 className="mb-2 text-xs font-medium text-[var(--text-muted)]">
@@ -638,6 +969,31 @@ export function SettingsModal({
                     </p>
                   </div>
                 </section>
+              </div>
+            )}
+
+            {activeTab === 'shortcuts' && (
+              <div className="space-y-5">
+                {SHORTCUT_GROUPS.map((group) => (
+                  <section key={group.title}>
+                    <h4 className="mb-2 text-[13px] font-semibold text-[var(--text-heading)]">
+                      {group.title}
+                    </h4>
+                    <div className="divide-y divide-[var(--border-subtle)] overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+                      {group.items.map((item) => (
+                        <div
+                          key={item.keys}
+                          className="flex items-center justify-between gap-4 px-3.5 py-2 text-xs"
+                        >
+                          <span className="text-[var(--text-secondary)]">{item.action}</span>
+                          <kbd className="rounded border border-[var(--border-strong)] bg-[var(--bg-input)] px-2 py-0.5 font-mono text-[11px] font-medium text-[var(--text-heading)] whitespace-nowrap">
+                            {item.keys}
+                          </kbd>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                ))}
               </div>
             )}
 

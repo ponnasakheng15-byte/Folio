@@ -10,6 +10,7 @@ export type InlineToken =
   | { type: 'bold'; children: InlineToken[] }
   | { type: 'italic'; children: InlineToken[] }
   | { type: 'strike'; children: InlineToken[] }
+  | { type: 'underline'; children: InlineToken[] }
   | { type: 'highlight'; children: InlineToken[] }
   | { type: 'styled'; styleKind: 'color' | 'bg'; color: string; children: InlineToken[] }
   | { type: 'code'; value: string }
@@ -264,6 +265,16 @@ export function parseInline(text: string): InlineToken[] {
           children: parseInline(markMatch[2]),
         });
         i += markMatch[0].length;
+        continue;
+      }
+      const underlineMatch = text.slice(i).match(/^<u>([\s\S]*?)<\/u>/i);
+      if (underlineMatch) {
+        flushBuffer();
+        tokens.push({
+          type: 'underline',
+          children: parseInline(underlineMatch[1]),
+        });
+        i += underlineMatch[0].length;
         continue;
       }
     }

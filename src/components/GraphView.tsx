@@ -37,8 +37,8 @@ function readGraphPalette(): GraphPalette {
     nodeDim: get('--graph-node-dim', 'rgba(140, 142, 154, 0.24)'),
     text: get('--graph-text', '#c0c2cb'),
     textDim: get('--graph-text-dim', 'rgba(160, 162, 172, 0.2)'),
-    accent: get('--accent', '#7c3aed'),
-    accentText: get('--accent-text', '#a78bfa'),
+    accent: get('--accent', '#fafafa'),
+    accentText: get('--accent-text', '#e4e4e7'),
     heading: get('--text-heading', '#f5f3ff'),
   };
 }
@@ -337,19 +337,19 @@ export const GraphView = memo(function GraphView({
   return (
     <section
       aria-label="Interactive graph view"
-      className="animate-pane relative flex h-full w-full flex-col bg-[var(--graph-bg)] transition-colors duration-180"
+      className="animate-pane @container relative flex h-full w-full min-w-0 flex-col bg-[var(--graph-bg)] transition-colors duration-180"
     >
       {/* Top Graph Toolbar */}
-      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-header)] px-3 sm:px-4">
+      <div className="flex h-12 shrink-0 items-center justify-between gap-2 overflow-hidden border-b border-[var(--border-subtle)] bg-[var(--bg-header)] px-3 sm:px-4">
         <div className="flex min-w-0 items-center gap-3">
-          <h2 className="truncate text-sm font-semibold text-[var(--text-heading)]">Graph View</h2>
-          <span className="hidden font-mono text-[11px] text-[var(--text-muted)] tabular-nums sm:inline">
+          <h2 className="truncate text-sm font-semibold text-[var(--text-heading)] whitespace-nowrap">Graph View</h2>
+          <span className="hidden whitespace-nowrap font-mono text-[11px] text-[var(--text-muted)] tabular-nums @xl:inline">
             {stats.nodes} nodes · {stats.edges} links
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="relative hidden md:block">
+        <div className="flex min-w-0 shrink-0 items-center gap-2">
+          <div className="relative hidden @lg:block">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute top-1/2 left-2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-faint)]"
@@ -367,7 +367,7 @@ export const GraphView = memo(function GraphView({
           <div
             role="group"
             aria-label="Graph scope"
-            className="flex items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-input)] p-0.5"
+            className="flex shrink-0 items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-input)] p-0.5"
           >
             <button
               type="button"
@@ -399,7 +399,7 @@ export const GraphView = memo(function GraphView({
             type="button"
             onClick={() => setShowUnresolved((prev) => !prev)}
             aria-pressed={showUnresolved}
-            className={`hidden rounded-md border px-2.5 py-1 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 sm:inline-flex ${
+            className={`hidden rounded-md border px-2.5 py-1 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 @md:inline-flex ${
               showUnresolved
                 ? 'border-[var(--accent)]/50 bg-[var(--bg-active)] text-[var(--accent-text)]'
                 : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-heading)]'
@@ -412,10 +412,10 @@ export const GraphView = memo(function GraphView({
             type="button"
             onClick={onClose}
             aria-label="Close graph view"
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-hover)] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors duration-150 hover:bg-[var(--bg-hover)] whitespace-nowrap shrink-0"
           >
             <X className="h-3.5 w-3.5" />
-            <span>Done</span>
+            <span className="hidden @sm:inline">Done</span>
           </button>
         </div>
       </div>

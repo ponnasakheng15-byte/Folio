@@ -3,6 +3,7 @@ export type HeadingLevel = 0 | 1 | 2 | 3 | 4;
 export interface ActiveFormats {
   bold: boolean;
   italic: boolean;
+  underline: boolean;
   strikethrough: boolean;
   highlight: boolean;
   inlineCode: boolean;
@@ -168,6 +169,9 @@ export function detectActiveFormats(
   return {
     bold: isCursorInsidePair(content, start, end, '**', '**'),
     italic: isCursorInsidePair(content, start, end, '*', '*'),
+    underline:
+      (beforeLine.includes('<u>') && afterLine.includes('</u>')) ||
+      /^<u>[\s\S]*<\/u>$/i.test(sel),
     strikethrough: isCursorInsidePair(content, start, end, '~~', '~~'),
     highlight: isCursorInsidePair(content, start, end, '==', '=='),
     inlineCode: isCursorInsidePair(content, start, end, '`', '`'),
@@ -180,6 +184,57 @@ export function detectActiveFormats(
     headingLevel,
     hasTextColor,
     hasBgColor,
+  };
+}
+
+/**
+ * Wrap or unwrap HTML <u>...</u> underline tags for Markdown notes.
+ */
+export function toggleUnderlineFormat(
+  content: string,
+  selectionStart: number,
+  selectionEnd: number,
+  fallbackText = 'underlined text'
+): TextEditResult {
+  const start = Math.max(0, Math.min(selectionStart, content.length));
+  const end = Math.max(start, Math.min(selectionEnd, content.length));
+  const openTag = '<u>';
+  const closeTag = '</u>';
+
+  if (
+    start >= openTag.length &&
+    content.slice(start - openTag.length, start).toLowerCase() === openTag &&
+    content.slice(end, end + closeTag.length).toLowerCase() === closeTag
+  ) {
+    const updated =
+      content.slice(0, start - openTag.length) +
+      content.slice(start, end) +
+      content.slice(end + closeTag.length);
+    return {
+      content: updated,
+      selectionStart: start - openTag.length,
+      selectionEnd: end - openTag.length,
+    };
+  }
+
+  const selected = content.slice(start, end);
+  const match = selected.match(/^<u>([\s\S]*)<\/u>$/i);
+  if (match) {
+    const inner = match[1];
+    const updated = content.slice(0, start) + inner + content.slice(end);
+    return {
+      content: updated,
+      selectionStart: start,
+      selectionEnd: start + inner.length,
+    };
+  }
+
+  const inner = selected || fallbackText;
+  const updated = content.slice(0, start) + openTag + inner + closeTag + content.slice(end);
+  return {
+    content: updated,
+    selectionStart: start + openTag.length,
+    selectionEnd: start + openTag.length + inner.length,
   };
 }
 
@@ -419,6 +474,14 @@ export function insertHorizontalRule(
   return { content: updated, selectionStart: cursor, selectionEnd: cursor };
 }
 
+export function normalizeUrlIfValid(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+  if (/^https?:\/\/[^\s]+$/i.test(trimmed)) return trimmed;
+  if (/^www\.[^\s]+\.[^\s]+$/i.test(trimmed)) return `https://${trimmed}`;
+  return null;
+}
+
 export function insertMarkdownLink(
   content: string,
   selectionStart: number,
@@ -427,14 +490,20 @@ export function insertMarkdownLink(
   const start = Math.max(0, Math.min(selectionStart, content.length));
   const end = Math.max(start, Math.min(selectionEnd, content.length));
   const selected = content.slice(start, end);
-  const isUrl = /^https?:\/\//.test(selected.trim());
-  const label = isUrl ? 'link text' : selected || 'link text';
-  const url = isUrl ? selected.trim() : 'https://example.com';
+  const trimmed = selected.trim();
+  const normalizedUrl = normalizeUrlIfValid(trimmed);
+
+  if (normalizedUrl) {
+    const snippet = `[${trimmed}](${normalizedUrl})`;
+    const updated = content.slice(0, start) + snippet + content.slice(end);
+    const cursor = start + snippet.length;
+    return { content: updated, selectionStart: cursor, selectionEnd: cursor };
+  }
+
+  const label = selected || 'link text';
+  const url = 'https://example.com';
   const snippet = `[${label}](${url})`;
   const updated = content.slice(0, start) + snippet + content.slice(end);
-  if (isUrl) {
-    return { content: updated, selectionStart: start + 1, selectionEnd: start + 1 + label.length };
-  }
   const urlStart = start + label.length + 3;
   return { content: updated, selectionStart: urlStart, selectionEnd: urlStart + url.length };
 }

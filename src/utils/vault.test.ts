@@ -90,8 +90,60 @@ test('parseInline detects safe links and rejects javascript URLs', () => {
   assert.equal(tokens.some((t) => t.type === 'link' && t.label === 'Bad'), false);
 });
 
-test('backlinks, outgoing links, and tag index compute accurately on seed vault', () => {
+function createTestFixture() {
+  return {
+    folders: [
+      { id: 'f-journal', name: 'Journal', parentId: null, createdAt: 1 },
+      { id: 'f-projects', name: 'Projects', parentId: null, createdAt: 2 },
+    ],
+    notes: [
+      {
+        id: 'note-welcome',
+        title: 'Welcome',
+        folderId: null,
+        createdAt: 1,
+        updatedAt: 10,
+        content: 'Links to [[Daily Notes]], [[Project Ideas]], and [[Reading List]]. #pkm',
+      },
+      {
+        id: 'note-daily',
+        title: 'Daily Notes',
+        folderId: 'f-journal',
+        createdAt: 2,
+        updatedAt: 20,
+        content: 'Checking backlinks today. See [[Project Ideas]]. #journal',
+      },
+      {
+        id: 'note-projects',
+        title: 'Project Ideas',
+        folderId: 'f-projects',
+        createdAt: 3,
+        updatedAt: 30,
+        content: 'Linked to [[Daily Notes]] and [[Welcome]]. #pkm',
+      },
+      {
+        id: 'note-graph',
+        title: 'Knowledge Graph',
+        folderId: null,
+        createdAt: 4,
+        updatedAt: 40,
+        content: 'Visualizes [[Welcome]]. #pkm',
+      },
+    ],
+  };
+}
+
+test('seed vault starts clean with zero folders and a single Welcome note', () => {
   const vault = createSeedVault();
+  assert.equal(vault.folders.length, 0);
+  assert.equal(vault.notes.length, 1);
+  assert.equal(vault.notes[0].title, 'Welcome');
+  assert.equal(vault.activeNoteId, 'note-welcome');
+  assert.deepEqual(vault.dateColors, {});
+});
+
+test('backlinks, outgoing links, and tag index compute accurately', () => {
+  const vault = createTestFixture();
   const daily = vault.notes.find((n) => n.title === 'Daily Notes')!;
   const backlinks = computeBacklinks(vault.notes, vault.folders, daily);
   assert.equal(backlinks.some((b) => b.sourceTitle === 'Welcome'), true);
@@ -128,7 +180,7 @@ test('renameWikiLinksInContent preserves aliases and updates matching targets on
 });
 
 test('filterNotes and generateUniqueTitle work as expected', () => {
-  const vault = createSeedVault();
+  const vault = createTestFixture();
   const filtered = filterNotes(vault.notes, 'backlinks', null);
   assert.equal(filtered.some((n) => n.title === 'Daily Notes'), true);
 
@@ -141,7 +193,7 @@ test('filterNotes and generateUniqueTitle work as expected', () => {
 });
 
 test('buildGraphData and stepForceLayout handle global and local scopes', () => {
-  const vault = createSeedVault();
+  const vault = createTestFixture();
   const globalGraph = buildGraphData(vault.notes, 'global', 'note-welcome', true);
   assert.ok(globalGraph.nodes.length >= vault.notes.length);
   assert.ok(globalGraph.edges.length >= 4);

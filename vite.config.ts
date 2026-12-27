@@ -28,6 +28,22 @@ export default defineConfig(() => {
           }
         },
       },
+      {
+        name: 'virtual-hunspell-en',
+        resolveId(id: string) {
+          if (id === 'virtual:hunspell-en') {
+            return '\0virtual:hunspell-en';
+          }
+          return null;
+        },
+        load(id: string) {
+          if (id !== '\0virtual:hunspell-en') return null;
+          const dictDir = path.resolve(__dirname, 'node_modules/dictionary-en');
+          const aff = fs.readFileSync(path.join(dictDir, 'index.aff'), 'utf8');
+          const dic = fs.readFileSync(path.join(dictDir, 'index.dic'), 'utf8');
+          return `export const aff = ${JSON.stringify(aff)};\nexport const dic = ${JSON.stringify(dic)};\n`;
+        },
+      },
     ],
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
@@ -41,6 +57,9 @@ export default defineConfig(() => {
       },
     },
     server: {
+      port: 3000,
+      host: '0.0.0.0',
+      allowedHosts: true as const,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',

@@ -8,23 +8,178 @@ export interface Note {
   updatedAt: number;
 }
 
+export type FileKind =
+  | 'pdf'
+  | 'docx'
+  | 'xlsx'
+  | 'pptx'
+  | 'epub'
+  | 'code'
+  | 'image'
+  | 'audio'
+  | 'video'
+  | 'archive'
+  | 'other';
+
+export interface VaultFile {
+  id: string;
+  name: string;
+  ext: string; // lowercase without dot e.g. 'pdf', 'docx', 'xlsx', 'png'
+  mimeType: string;
+  size: number;
+  kind: FileKind;
+  folderId: string | null;
+  storageKey: string; // IndexedDB key or Electron relative filename
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface Folder {
   id: string;
   name: string;
   parentId: string | null;
+  color?: string;
+  coverImage?: string; // data URL for small images/GIFs
+  coverFileId?: string; // IndexedDB/Electron key for large images/GIFs
+  coverImageName?: string;
   createdAt: number;
 }
 
 export type EditorMode = 'write' | 'split' | 'preview';
 
+export interface CalendarEntry {
+  id: string;
+  dateKey: string;
+  title: string;
+  content: string;
+  promotedNoteId?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface VaultState {
   notes: Note[];
   folders: Folder[];
+  files?: VaultFile[];
   activeNoteId: string | null;
   expandedFolderIds: string[];
   editorMode: EditorMode;
   leftSidebarOpen: boolean;
-  rightSidebarOpen: boolean;
+  dateColors?: Record<string, string>;
+  calendarEntries?: Record<string, CalendarEntry[]>;
+}
+
+export type TabKind = 'note' | 'home' | 'calendar' | 'graph' | 'board' | 'file';
+
+export interface WorkspaceTab {
+  id: string;
+  kind: TabKind;
+  noteId?: string;
+  boardId?: string;
+  fileId?: string;
+  folderId?: string | null;
+}
+
+export type BoardBackground = 'theme' | 'blueprint' | 'dots' | 'grid' | 'paper';
+
+export type BoardTool =
+  | 'select'
+  | 'pen'
+  | 'marker'
+  | 'highlighter'
+  | 'eraser'
+  | 'sticky'
+  | 'text'
+  | 'shape'
+  | 'frame'
+  | 'checklist'
+  | 'note'
+  | 'arrow'
+  | 'laser';
+
+export type BoardShapeKind = 'rectangle' | 'circle' | 'diamond' | 'pill';
+export type BoardFillMode = 'solid' | 'tinted' | 'outline';
+export type BoardBorderStyle = 'solid' | 'dashed';
+
+export interface BoardChecklistEntry {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface BoardPoint {
+  x: number;
+  y: number;
+}
+
+export interface BoardStroke {
+  id: string;
+  tool: 'pen' | 'marker' | 'highlighter';
+  color: string;
+  width: number;
+  points: BoardPoint[];
+}
+
+export type BoardItemKind =
+  | 'sticky'
+  | 'text'
+  | 'image'
+  | 'shape'
+  | 'frame'
+  | 'checklist'
+  | 'note';
+
+export interface BoardItem {
+  id: string;
+  kind: BoardItemKind;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation?: number;
+  text?: string;
+  color?: string;
+  textColor?: string;
+  fontSize?: number;
+  imageDataUrl?: string;
+  imageAlt?: string;
+  // Upgraded creative & organization fields
+  shapeKind?: BoardShapeKind;
+  fillMode?: BoardFillMode;
+  borderStyle?: BoardBorderStyle;
+  label?: string;
+  noteId?: string;
+  checklist?: BoardChecklistEntry[];
+  locked?: boolean;
+  zIndex?: number;
+}
+
+export interface BoardArrow {
+  id: string;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  color: string;
+  width: number;
+  curved?: boolean;
+}
+
+export interface Board {
+  id: string;
+  title: string;
+  folderId: string | null;
+  background: BoardBackground;
+  items: BoardItem[];
+  strokes: BoardStroke[];
+  arrows: BoardArrow[];
+  viewport: {
+    x: number;
+    y: number;
+    zoom: number;
+  };
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface BacklinkEntry {

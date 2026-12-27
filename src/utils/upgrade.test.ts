@@ -84,8 +84,23 @@ test('settings parser clamps font sizes/line heights and validates custom font n
 
 test('buildZipArchive emits valid PK ZIP signature, CRC-32, and folder entries', () => {
   assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
-  const vault = createSeedVault();
-  const entries = buildNotesZipEntries(vault.notes, vault.folders);
+  const seed = createSeedVault();
+  const seedEntries = buildNotesZipEntries(seed.notes, seed.folders);
+  assert.equal(seedEntries.some((e) => e.path === 'Welcome.md'), true);
+
+  const folders = [{ id: 'f-journal', name: 'Journal', parentId: null, createdAt: 1 }];
+  const notes = [
+    ...seed.notes,
+    {
+      id: 'n-daily',
+      title: 'Daily Notes',
+      content: '# Daily Notes',
+      folderId: 'f-journal',
+      createdAt: 1,
+      updatedAt: 2,
+    },
+  ];
+  const entries = buildNotesZipEntries(notes, folders);
   assert.equal(entries.some((e) => e.path === 'Journal/Daily Notes.md'), true);
   assert.equal(entries.some((e) => e.path === 'Welcome.md'), true);
 

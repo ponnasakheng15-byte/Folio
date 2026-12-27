@@ -1,3 +1,5 @@
+import type { SyntaxColorSet, SyntaxPaletteId } from '../utils/markdownHighlight';
+
 export type BuiltInThemeId = 'obsidian-dark' | 'clean-light' | 'nord' | 'solarized-dark';
 
 export interface CustomThemePalette {
@@ -18,7 +20,9 @@ export type FontChoice = 'sans' | 'serif' | 'mono' | 'custom';
 
 export type LineWidthMode = 'readable' | 'full';
 
-export type SettingsTab = 'appearance' | 'editor' | 'data';
+export type SettingsTab = 'appearance' | 'editor' | 'shortcuts' | 'data';
+
+export type SpellcheckMode = 'suggest' | 'autocorrect';
 
 export type SaveStatus = 'saved' | 'saving';
 
@@ -33,6 +37,13 @@ export interface AppSettings {
   baseFontSize: number; // 12 - 22
   lineHeight: number; // 1.2 - 2.0
   lineWidthMode: LineWidthMode;
+  autoFormatCode: boolean;
+  spellcheckMode: SpellcheckMode;
+  customDictionary: string[];
+  syntaxHighlightEnabled: boolean;
+  syntaxPaletteId: SyntaxPaletteId;
+  customSyntaxColors: SyntaxColorSet;
+  showQuickAccessOnHome: boolean;
 }
 
 export interface ThemeTokens {

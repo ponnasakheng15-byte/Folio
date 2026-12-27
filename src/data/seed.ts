@@ -6,207 +6,76 @@ const BASE_TIME = 1735000000000;
 
 export function createSeedVault(): VaultState {
   return {
-    folders: [
-      {
-        id: 'folder-journal',
-        name: 'Journal',
-        parentId: null,
-        createdAt: BASE_TIME,
-      },
-      {
-        id: 'folder-projects',
-        name: 'Projects',
-        parentId: null,
-        createdAt: BASE_TIME + 1000,
-      },
-      {
-        id: 'folder-guides',
-        name: 'Guides',
-        parentId: null,
-        createdAt: BASE_TIME + 2000,
-      },
-    ],
+    folders: [],
     notes: [
       {
         id: 'note-welcome',
         title: 'Welcome',
         folderId: null,
         createdAt: BASE_TIME,
-        updatedAt: BASE_TIME + 45000,
+        updatedAt: BASE_TIME,
         content: `# Welcome to Folio
 
-Folio is your local-first Markdown workspace. Every note, folder, and connection lives right in your browser using \`localStorage\` — fast, private, and ready offline.
+Folio is your fast, local-first Markdown workspace. Every note, folder, calendar entry, and infinite canvas board lives right on your device — private, instant, and ready offline.
 
-## Connected Knowledge
+## Quick Start
 
-Notes link together using wiki-link syntax. Click any link below to jump straight to it (or create it automatically if it doesn't exist yet):
+- Click **New Note** (or press \`Ctrl/Cmd + N\`) to start writing.
+- Click the **Folder** icon in the sidebar or visit **Home** in the left ribbon bar to create and color-code folders.
+- Click the **folder breadcrumb** at the top of any note to move it between folders in one click.
+- Use **\`[[Note Title]]\`** anywhere to link notes together and build your personal knowledge graph.
 
-- Review today's thoughts in [[Daily Notes]]
-- Explore active concepts inside [[Project Ideas]]
-- Brush up on syntax with the [[Markdown Guide]]
-- Visualize how everything connects in the [[Knowledge Graph]]
+## Formatting & Editor Modes
 
-Try typing \`[[\` anywhere in the editor to open the autocomplete menu. You can also organize notes with inline tags like #getting-started and #pkm.
+Switch seamlessly between **Rich**, **Split**, and **Markdown** modes with \`Ctrl/Cmd + E\`. Use the formatting toolbar or shortcuts to style text:
 
-## Quick Keyboard Shortcuts
+- **Bold** (\`Ctrl/Cmd + B\`), *Italic* (\`Ctrl/Cmd + I\`), <u>Underline</u> (\`Ctrl/Cmd + U\`), ~~Strikethrough~~, and ==Highlight==
+- Checklists, tables, callouts, and inline tags like #getting-started
+
+> Good notes start simple. Add structure and links only as your thinking grows.
+
+- [x] Open your clean Folio workspace
+- [ ] Create a folder and drag this note inside
+- [ ] Try the **Board** canvas and **Calendar** views from the ribbon bar
+
+## Code Blocks & Auto-Formatting
+
+Folio automatically detects code languages, highlights syntax with VS Code–style colors, and includes **Format** (Prettier) and **Copy** buttons on every block:
+
+\`\`\`
+<!DOCTYPE html>
+<html lang="en">
+  <head><meta charset="UTF-8"><title>Hello Folio</title></head>
+  <body><main class="card"><h1>Ready to write</h1><p>Click Format or Copy above.</p></main></body>
+</html>
+\`\`\`
+
+## Calendar, Boards & Graph View
+
+- **Calendar** — View note preview pills inside each date cell, click a pill to open the note, and assign custom highlight colors to important dates.
+- **Board** — Open an infinite pan-and-zoom canvas for sketching, sticky notes, arrows, and pasted screenshots (\`Ctrl/Cmd + V\`).
+- **Graph** — Explore how your notes connect through \`[[wiki-links]]\` in an interactive force-directed map.
+
+## Themes, Customization & Shortcuts
 
 | Shortcut | Action |
 | --- | --- |
-| \`Ctrl/Cmd + N\` | Create a new note |
-| \`Ctrl/Cmd + E\` | Cycle Write, Split, and Preview modes |
-| \`Ctrl/Cmd + G\` | Toggle the interactive Graph View |
-| \`Ctrl/Cmd + \\\` | Collapse or expand the left file explorer |
+| \`Ctrl/Cmd + N\` | New note |
+| \`Ctrl/Cmd + T\` / \`W\` | New tab / Close tab |
+| \`Ctrl/Cmd + P\` | Quick search notes |
+| \`Ctrl/Cmd + S\` | Save immediately |
+| \`Ctrl/Cmd + E\` | Cycle Rich / Split / Markdown |
+| \`Ctrl/Cmd + ,\` | Open Settings (Themes, Fonts, Spellcheck, Export) |
+| \`Ctrl/Cmd + \\\` | Toggle file sidebar |
 
-> Good notes aren't collected in isolation — they're grown into a network you can actually think inside.
-
-## First Steps
-
-- [x] Explore the three-pane workspace
-- [ ] Open [[Daily Notes]] and add a quick reflection
-- [ ] Toggle the Graph View to inspect your linked notes
-- [ ] Create a link to a [[Reading List]] note to see auto-creation in action
-`,
-      },
-      {
-        id: 'note-daily',
-        title: 'Daily Notes',
-        folderId: 'folder-journal',
-        createdAt: BASE_TIME + 10000,
-        updatedAt: BASE_TIME + 60000,
-        content: `# Daily Notes
-
-A quiet log for daily observations, decisions, and loose threads before they settle into evergreen notes. #journal #daily
-
-## Today's Focus
-
-1. Refine the search and linking workflow described in [[Project Ideas]].
-2. Review formatting examples inside [[Markdown Guide]].
-3. Map out how notes cluster in the [[Knowledge Graph]].
-
-## Notes & Scratchpad
-
-- Started sketching a lightweight index note linked back from [[Welcome]].
-- Notice how **Backlinks** in the right sidebar update instantly as you add \`[[Daily Notes]]\` elsewhere.
-- Ideas worth exploring later: #workflow and #writing.
-
-### Morning Check-In
-
-- [x] Clear inbox and pick one main priority
-- [x] Capture rough reading notes
-- [ ] Export a Markdown backup of active notes
-`,
-      },
-      {
-        id: 'note-projects',
-        title: 'Project Ideas',
-        folderId: 'folder-projects',
-        createdAt: BASE_TIME + 20000,
-        updatedAt: BASE_TIME + 70000,
-        content: `# Project Ideas
-
-A living shortlist of experiments, tools, and essays worth building next. #projects #ideas
-
-## Active Concepts
-
-### 1. Local Knowledge Graph
-Build an interactive map of notes connected by wiki-links — documented further in [[Knowledge Graph]]. Useful for spotting orphan notes and unexpected clusters.
-
-### 2. Daily Capture Template
-Standardize morning prompts and weekly rollups inside [[Daily Notes]] so friction stays close to zero.
-
-### 3. Snippet Library
-Keep reusable code patterns and clean Markdown templates alongside the [[Markdown Guide]].
-
-\`\`\`ts
-interface LinkRef {
-  source: string;
-  target: string;
-  label?: string;
-}
-
-export function isUnresolved(ref: LinkRef, titles: Set<string>): boolean {
-  return !titles.has(ref.target.trim().toLowerCase());
-}
-\`\`\`
-
-## Backlog Checklist
-
-- [ ] Prototype quick switcher search scoring
-- [ ] Add custom CSS export presets
-- [ ] Link project retrospectives back to [[Welcome]]
-
-Tagged with #pkm and #workflow.
-`,
-      },
-      {
-        id: 'note-markdown-guide',
-        title: 'Markdown Guide',
-        folderId: 'folder-guides',
-        createdAt: BASE_TIME + 30000,
-        updatedAt: BASE_TIME + 80000,
-        content: `# Markdown Guide
-
-A compact reference for formatting notes cleanly inside Folio. #reference #markdown
-
-## Text Styles
-
-Use **bold** for emphasis, *italics* for subtle inflection, ~~strikethrough~~ for retired thoughts, and \`inline code\` for syntax.
-
-## Links & Tags
-
-- Internal note link: [[Welcome]]
-- Aliased note link: [[Knowledge Graph|Graph Overview]]
-- External link: [CommonMark Spec](https://commonmark.org)
-- Inline tags: #getting-started #reference
-
-## Lists & Quotes
-
-> Writing clarifies thinking. Linking turns isolated notes into lasting insight.
-
-- First bullet item
-  - Nested idea linked to [[Project Ideas]]
-- Second bullet item
-
-## Code Block
-
-\`\`\`javascript
-// Extract unique wiki-link targets from Markdown text
-const matches = content.matchAll(/\\[\\[([^\\]|]+)(?:\\|[^\\]]+)?\\]\\]/g);
-const targets = [...new Set([...matches].map((m) => m[1].trim()))];
-\`\`\`
-
-See also: [[Daily Notes]].
-`,
-      },
-      {
-        id: 'note-graph',
-        title: 'Knowledge Graph',
-        folderId: 'folder-guides',
-        createdAt: BASE_TIME + 35000,
-        updatedAt: BASE_TIME + 85000,
-        content: `# Knowledge Graph
-
-The Graph View renders every note in your vault as a node and every \`[[wiki-link]]\` as a connecting edge. #pkm #visualization
-
-## How to Read the Graph
-
-- **Node size** reflects how many links connect to that note.
-- **Hover** over any node to highlight its direct neighbors and dim the rest.
-- **Drag** nodes around to untangle dense clusters, or use the mouse wheel to zoom.
-- **Click** any node to jump directly to that note in the editor.
-
-## Current Hub Notes
-
-Right now, [[Welcome]] acts as the entry point linking out to [[Daily Notes]], [[Project Ideas]], and [[Markdown Guide]].
-
-Try toggling **Local** scope inside Graph View to focus strictly on the active note and its immediate neighbors.
+Open **Settings** from the bottom-left gear icon to switch themes, customize fonts, toggle **Auto-format code blocks**, choose your **Spellcheck** mode, view the full shortcut list, or export all your notes as Markdown/JSON.
 `,
       },
     ],
     activeNoteId: 'note-welcome',
-    expandedFolderIds: ['folder-journal', 'folder-projects', 'folder-guides'],
-    editorMode: 'split',
+    expandedFolderIds: [],
+    editorMode: 'preview',
     leftSidebarOpen: true,
-    rightSidebarOpen: true,
+    dateColors: {},
   };
 }

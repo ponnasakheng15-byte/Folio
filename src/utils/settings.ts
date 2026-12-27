@@ -1,4 +1,10 @@
 import type { AppSettings, FontChoice } from '../types/settings';
+import {
+  DEFAULT_SYNTAX_PALETTE_ID,
+  SYNTAX_PALETTE_PRESETS,
+  getPresetSyntaxColors,
+  type SyntaxPaletteId,
+} from './markdownHighlight';
 import { normalizeHexColor } from './themes';
 
 export const SETTINGS_STORAGE_KEY = 'folio-settings-v1';
@@ -12,13 +18,20 @@ export const DEFAULT_SETTINGS: AppSettings = {
     accent: '#7aa2f7',
   },
   savedCustomThemes: [],
-  uiFontFamily: 'sans',
+  uiFontFamily: 'mono',
   uiCustomFont: '',
-  editorFontFamily: 'sans',
+  editorFontFamily: 'mono',
   editorCustomFont: '',
-  baseFontSize: 15,
-  lineHeight: 1.68,
+  baseFontSize: 14,
+  lineHeight: 1.7,
   lineWidthMode: 'readable',
+  autoFormatCode: false,
+  spellcheckMode: 'suggest',
+  customDictionary: [],
+  syntaxHighlightEnabled: true,
+  syntaxPaletteId: DEFAULT_SYNTAX_PALETTE_ID,
+  customSyntaxColors: getPresetSyntaxColors(DEFAULT_SYNTAX_PALETTE_ID, true),
+  showQuickAccessOnHome: true,
 };
 
 const SAFE_FONT_NAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9\s-]{0,48}$/;
@@ -28,24 +41,25 @@ export function sanitizeFontName(input: string): string {
   return SAFE_FONT_NAME_REGEX.test(cleaned) ? cleaned : '';
 }
 
-export function resolveFontCss(choice: FontChoice, customFontName: string, isEditor = false): string {
+const TYPIQAL_MONO_STACK =
+  '"Typiqal Mono", "Space Mono", "Kdam Thmor Pro", "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+
+export function resolveFontCss(choice: FontChoice, customFontName: string, _isEditor = false): string {
   switch (choice) {
     case 'serif':
-      return '"Lora", "Georgia", "Times New Roman", serif';
-    case 'mono':
-      return '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+      return '"Lora", "Georgia", "Kdam Thmor Pro", "Times New Roman", serif';
+    case 'sans':
+      return '"DM Sans", "Kdam Thmor Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     case 'custom': {
       const safe = sanitizeFontName(customFontName);
       if (safe) {
-        return `"${safe}", "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+        return `"${safe}", ${TYPIQAL_MONO_STACK}`;
       }
-      return isEditor
-        ? '"DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
-        : '"DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      return TYPIQAL_MONO_STACK;
     }
-    case 'sans':
+    case 'mono':
     default:
-      return '"DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      return TYPIQAL_MONO_STACK;
   }
 }
 
@@ -93,12 +107,30 @@ export function applyTypographyToDocument(settings: AppSettings): void {
   }
 }
 
+export function applySyntaxColorsToDocument(settings: AppSettings, isDark: boolean): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  const resolved =
+    settings.syntaxPaletteId === 'custom'
+      ? settings.customSyntaxColors
+      : getPresetSyntaxColors(settings.syntaxPaletteId, isDark);
+
+  root.style.setProperty('--md-h', resolved.headings);
+  root.style.setProperty('--md-em', resolved.emphasis);
+  root.style.setProperty('--md-link', resolved.links);
+  root.style.setProperty('--md-tag', resolved.tags);
+  root.style.setProperty('--md-list', resolved.listsCode);
+  root.style.setProperty('--md-underline', resolved.underline);
+  root.style.setProperty('--md-strike', resolved.strikethrough);
+  root.style.setProperty('--md-highlight', resolved.highlight);
+}
+
 export function parseSettings(raw: unknown): AppSettings {
   if (!raw || typeof raw !== 'object') return DEFAULT_SETTINGS;
   const s = raw as Partial<AppSettings>;
 
   const validFont = (v: unknown): FontChoice =>
-    v === 'sans' || v === 'serif' || v === 'mono' || v === 'custom' ? v : 'sans';
+    v === 'sans' || v === 'serif' || v === 'mono' || v === 'custom' ? v : 'mono';
 
   const customDraft = s.customDraft && typeof s.customDraft === 'object'
     ? {
@@ -149,6 +181,70 @@ export function parseSettings(raw: unknown): AppSettings {
         ? Math.max(1.2, Math.min(2.0, Number(s.lineHeight.toFixed(2))))
         : DEFAULT_SETTINGS.lineHeight,
     lineWidthMode: s.lineWidthMode === 'full' ? 'full' : 'readable',
+    autoFormatCode: Boolean(s.autoFormatCode),
+    spellcheckMode: s.spellcheckMode === 'autocorrect' ? 'autocorrect' : 'suggest',
+    customDictionary: Array.isArray(s.customDictionary)
+      ? Array.from(
+          new Set(
+            s.customDictionary
+              .filter((w): w is string => typeof w === 'string')
+              .map((w) => w.trim().toLowerCase())
+              .filter(Boolean)
+          )
+        )
+      : [],
+    syntaxHighlightEnabled:
+      typeof s.syntaxHighlightEnabled === 'boolean'
+        ? s.syntaxHighlightEnabled
+        : DEFAULT_SETTINGS.syntaxHighlightEnabled,
+    syntaxPaletteId: ((): SyntaxPaletteId => {
+      const id = s.syntaxPaletteId;
+      if (id === 'custom' || SYNTAX_PALETTE_PRESETS.some((p) => p.id === id)) {
+        return id as SyntaxPaletteId;
+      }
+      return DEFAULT_SYNTAX_PALETTE_ID;
+    })(),
+    customSyntaxColors:
+      s.customSyntaxColors && typeof s.customSyntaxColors === 'object'
+        ? {
+            headings: normalizeHexColor(
+              String(s.customSyntaxColors.headings ?? ''),
+              DEFAULT_SETTINGS.customSyntaxColors.headings
+            ),
+            emphasis: normalizeHexColor(
+              String(s.customSyntaxColors.emphasis ?? ''),
+              DEFAULT_SETTINGS.customSyntaxColors.emphasis
+            ),
+            links: normalizeHexColor(
+              String(s.customSyntaxColors.links ?? ''),
+              DEFAULT_SETTINGS.customSyntaxColors.links
+            ),
+            tags: normalizeHexColor(
+              String(s.customSyntaxColors.tags ?? ''),
+              DEFAULT_SETTINGS.customSyntaxColors.tags
+            ),
+            listsCode: normalizeHexColor(
+              String(s.customSyntaxColors.listsCode ?? ''),
+              DEFAULT_SETTINGS.customSyntaxColors.listsCode
+            ),
+            underline: normalizeHexColor(
+              String(s.customSyntaxColors.underline ?? ''),
+              DEFAULT_SETTINGS.customSyntaxColors.underline
+            ),
+            strikethrough: normalizeHexColor(
+              String(s.customSyntaxColors.strikethrough ?? ''),
+              DEFAULT_SETTINGS.customSyntaxColors.strikethrough
+            ),
+            highlight: normalizeHexColor(
+              String(s.customSyntaxColors.highlight ?? ''),
+              DEFAULT_SETTINGS.customSyntaxColors.highlight
+            ),
+          }
+        : DEFAULT_SETTINGS.customSyntaxColors,
+    showQuickAccessOnHome:
+      typeof s.showQuickAccessOnHome === 'boolean'
+        ? s.showQuickAccessOnHome
+        : DEFAULT_SETTINGS.showQuickAccessOnHome,
   };
 }
 
