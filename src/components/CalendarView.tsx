@@ -335,6 +335,8 @@ export const CalendarView = memo(function CalendarView({
   const sectionRef = useRef<HTMLElement>(null);
   const swipeContainerRef = useRef<HTMLDivElement>(null);
   const swipeCooldownRef = useRef<number>(0);
+  const isTransitioningRef = useRef<boolean>(false);
+  const transitionTimerRef = useRef<number | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const todayKey = useMemo(() => getTodayDateKey(), []);
   const initialDate = useMemo(() => parseDateKey(todayKey) ?? { year: 2026, month: 11, day: 25 }, [todayKey]);
@@ -342,11 +344,23 @@ export const CalendarView = memo(function CalendarView({
   const [viewYear, setViewYear] = useState(initialDate.year);
   const [viewMonth, setViewMonth] = useState(initialDate.month);
   const [selectedDateKey, setSelectedDateKey] = useState(todayKey);
-  const [slideDir, setSlideDir] = useState<'next' | 'prev'>('next');
+  const [monthTransition, setMonthTransition] = useState<{
+    id: number;
+    from: { year: number; month: number };
+    to: { year: number; month: number };
+    dir: 'next' | 'prev';
+  } | null>(null);
+  const transitionIdRef = useRef<number>(0);
   const [yearInput, setYearInput] = useState(String(initialDate.year));
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [pickerAnchor, setPickerAnchor] = useState<PickerAnchor | null>(null);
   const [holidayMode, setHolidayMode] = useState<HolidayMode>(() => loadHolidayMode());
+
+  useEffect(() => {
+    return () => {
+      if (transitionTimerRef.current !== null) window.clearTimeout(transitionTimerRef.current);
+    };
+  }, []);
 
   const handleChangeHolidayMode = (next: HolidayMode) => {
     setHolidayMode(next);
@@ -406,18 +420,27 @@ export const CalendarView = memo(function CalendarView({
     () => getMonthGridDays(viewYear, viewMonth, todayKey),
     [viewYear, viewMonth, todayKey]
   );
-  // Cover previous and next year so spillover cells (e.g. Dec 29 / Jan 2) show holidays accurately
+  // Cover previous, current, and transition years so spillover & sliding panels show holidays accurately
   const holidayMap = useMemo(() => {
     const merged = new Map<string, HolidayEntry[]>();
     if (holidayMode === 'off') return merged;
-    for (const yr of [viewYear - 1, viewYear, viewYear + 1]) {
+    const years = new Set<number>([viewYear - 1, viewYear, viewYear + 1]);
+    if (monthTransition) {
+      years.add(monthTransition.from.year - 1);
+      years.add(monthTransition.from.year);
+      years.add(monthTransition.from.year + 1);
+      years.add(monthTransition.to.year - 1);
+      years.add(monthTransition.to.year);
+      years.add(monthTransition.to.year + 1);
+    }
+    for (const yr of years) {
       const yearMap = buildHolidayMapForYear(yr, holidayMode);
       for (const [key, list] of yearMap.entries()) {
         merged.set(key, list);
       }
     }
     return merged;
-  }, [viewYear, holidayMode]);
+  }, [viewYear, holidayMode, monthTransition]);
   const selectedDayHolidays = useMemo(
     () => holidayMap.get(selectedDateKey) ?? [],
     [holidayMap, selectedDateKey]
@@ -449,12 +472,42 @@ export const CalendarView = memo(function CalendarView({
     });
   };
 
+  const finishMonthTransition = () => {
+    if (transitionTimerRef.current !== null) {
+      window.clearTimeout(transitionTimerRef.current);
+      transitionTimerRef.current = null;
+    }
+    setMonthTransition(null);
+    isTransitioningRef.current = false;
+  };
+
+  const startMonthTransition = (targetYear: number, targetMonth: number, dir: 'next' | 'prev') => {
+    if (targetYear === viewYear && targetMonth === viewMonth) return;
+    if (isTransitioningRef.current) return;
+
+    const from = { year: viewYear, month: viewMonth };
+    const to = { year: targetYear, month: targetMonth };
+
+    isTransitioningRef.current = true;
+    swipeCooldownRef.current = Date.now() + 360;
+    transitionIdRef.current += 1;
+    setViewYear(targetYear);
+    setViewMonth(targetMonth);
+    setYearInput(String(targetYear));
+    setMonthTransition({ id: transitionIdRef.current, from, to, dir });
+
+    if (transitionTimerRef.current !== null) window.clearTimeout(transitionTimerRef.current);
+    transitionTimerRef.current = window.setTimeout(() => {
+      setMonthTransition(null);
+      isTransitioningRef.current = false;
+      transitionTimerRef.current = null;
+    }, 360);
+  };
+
   const navigateMonth = (delta: number) => {
-    setSlideDir(delta >= 0 ? 'next' : 'prev');
+    if (isTransitioningRef.current) return;
     const next = shiftMonth(viewYear, viewMonth, delta);
-    setViewYear(next.year);
-    setViewMonth(next.month);
-    setYearInput(String(next.year));
+    startMonthTransition(next.year, next.month, delta >= 0 ? 'next' : 'prev');
   };
 
   const navigateMonthRef = useRef(navigateMonth);
@@ -464,15 +517,14 @@ export const CalendarView = memo(function CalendarView({
     const el = swipeContainerRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      const dir = detectCalendarSwipeDelta(e.deltaX, e.deltaY, 40);
+      const dir = detectCalendarSwipeDelta(e.deltaX, e.deltaY, 36);
       if (dir === 0) return;
       const now = Date.now();
-      if (now < swipeCooldownRef.current) {
+      if (isTransitioningRef.current || now < swipeCooldownRef.current) {
         e.preventDefault();
         return;
       }
       e.preventDefault();
-      swipeCooldownRef.current = now + 350;
       navigateMonthRef.current(dir);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
@@ -493,37 +545,39 @@ export const CalendarView = memo(function CalendarView({
     const dir = detectCalendarSwipeDelta(dx, dy, 45);
     if (dir === 0) return;
     const now = Date.now();
-    if (now < swipeCooldownRef.current) return;
-    swipeCooldownRef.current = now + 350;
+    if (isTransitioningRef.current || now < swipeCooldownRef.current) return;
     navigateMonth(dir);
   };
 
   const handleJumpYear = (raw: string) => {
     setYearInput(raw);
     const parsed = Number(raw);
-    if (Number.isInteger(parsed) && parsed >= 1900 && parsed <= 2200) {
-      setSlideDir(parsed >= viewYear ? 'next' : 'prev');
-      setViewYear(parsed);
+    if (Number.isInteger(parsed) && parsed >= 1900 && parsed <= 2200 && parsed !== viewYear) {
+      startMonthTransition(parsed, viewMonth, parsed >= viewYear ? 'next' : 'prev');
     }
   };
 
   const handleGoToday = () => {
     const t = parseDateKey(todayKey);
     if (!t) return;
-    setSlideDir(t.year * 12 + t.month >= viewYear * 12 + viewMonth ? 'next' : 'prev');
-    setViewYear(t.year);
-    setViewMonth(t.month);
-    setYearInput(String(t.year));
+    if (t.year !== viewYear || t.month !== viewMonth) {
+      startMonthTransition(
+        t.year,
+        t.month,
+        t.year * 12 + t.month >= viewYear * 12 + viewMonth ? 'next' : 'prev'
+      );
+    }
     setSelectedDateKey(todayKey);
     setEditingItemId(null);
   };
 
   const handleSelectDay = (dateKey: string, cellYear: number, cellMonth: number) => {
     if (cellYear !== viewYear || cellMonth !== viewMonth) {
-      setSlideDir(cellYear * 12 + cellMonth >= viewYear * 12 + viewMonth ? 'next' : 'prev');
-      setViewYear(cellYear);
-      setViewMonth(cellMonth);
-      setYearInput(String(cellYear));
+      startMonthTransition(
+        cellYear,
+        cellMonth,
+        cellYear * 12 + cellMonth >= viewYear * 12 + viewMonth ? 'next' : 'prev'
+      );
     }
     setSelectedDateKey(dateKey);
     setEditingItemId(null);
@@ -662,180 +716,229 @@ export const CalendarView = memo(function CalendarView({
             ))}
           </div>
 
-          {/* Animated 6x7 Month Grid with note preview pills and custom colors */}
-          <div
-            key={`${viewYear}-${viewMonth}`}
-            className={`grid min-h-[420px] min-w-0 grid-cols-7 grid-rows-6 gap-1.5 @4xl:flex-1 ${
-              slideDir === 'next' ? 'animate-cal-next' : 'animate-cal-prev'
-            }`}
-          >
-            {gridCells.map((cell) => {
-              const dayItems = itemsByDate.get(cell.dateKey) ?? [];
-              const dayHolidays = holidayMap.get(cell.dateKey) ?? [];
-              const isSelected = cell.dateKey === selectedDateKey;
-              const customColor = dateColors[cell.dateKey] ?? '';
-              const hasPublicHoliday = dayHolidays.some((h) => h.type === 'public');
-              const isPublicRed = hasPublicHoliday && !customColor;
-              const maxNotePills = dayHolidays.length > 0 ? 2 : 3;
-              const visibleHolidays = dayHolidays.slice(0, 1);
-              const extraHolidayCount = dayHolidays.length - visibleHolidays.length;
-              const visiblePills = dayItems.slice(0, maxNotePills);
-              const extraCount = dayItems.length - visiblePills.length + extraHolidayCount;
+          {/* Smooth Continuous 6x7 Month Slide Track (outgoing & incoming side-by-side) */}
+          {(() => {
+            const renderMonthGrid = (cells: ReturnType<typeof getMonthGridDays>, gridKey: string) => (
+              <div
+                key={gridKey}
+                className="grid min-h-[420px] min-w-0 flex-1 grid-cols-7 grid-rows-6 gap-1.5"
+              >
+                {cells.map((cell) => {
+                  const dayItems = itemsByDate.get(cell.dateKey) ?? [];
+                  const dayHolidays = holidayMap.get(cell.dateKey) ?? [];
+                  const isSelected = cell.dateKey === selectedDateKey;
+                  const customColor = dateColors[cell.dateKey] ?? '';
+                  const hasPublicHoliday = dayHolidays.some((h) => h.type === 'public');
+                  const isPublicRed = hasPublicHoliday && !customColor;
+                  const maxNotePills = dayHolidays.length > 0 ? 2 : 3;
+                  const visibleHolidays = dayHolidays.slice(0, 1);
+                  const extraHolidayCount = dayHolidays.length - visibleHolidays.length;
+                  const visiblePills = dayItems.slice(0, maxNotePills);
+                  const extraCount = dayItems.length - visiblePills.length + extraHolidayCount;
 
-              const cellStyle = customColor
-                ? {
-                    backgroundColor: hexToRgba(customColor, isDarkTheme ? 0.18 : 0.13),
-                    borderColor: hexToRgba(customColor, isDarkTheme ? 0.48 : 0.38),
-                  }
-                : undefined;
+                  const cellStyle = customColor
+                    ? {
+                        backgroundColor: hexToRgba(customColor, isDarkTheme ? 0.18 : 0.13),
+                        borderColor: hexToRgba(customColor, isDarkTheme ? 0.48 : 0.38),
+                      }
+                    : undefined;
 
-              return (
-                <div
-                  key={cell.dateKey}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => handleSelectDay(cell.dateKey, cell.year, cell.month)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      handleSelectDay(cell.dateKey, cell.year, cell.month);
-                    }
-                  }}
-                  aria-label={`${formatReadableDate(cell.dateKey)}${
-                    dayHolidays.length > 0 ? `, ${dayHolidays.map((h) => h.name).join(', ')}` : ''
-                  }${dayItems.length > 0 ? `, ${dayItems.length} entries` : ''}`}
-                  aria-pressed={isSelected}
-                  style={cellStyle}
-                  className={`group relative flex min-h-[70px] min-w-0 cursor-pointer flex-col overflow-hidden rounded-lg border p-1.5 text-left transition-all duration-150 ${
-                    customColor
-                      ? isSelected
-                        ? 'border-[var(--border-strong)]'
-                        : 'hover:brightness-105'
-                      : isPublicRed
-                        ? isSelected
-                          ? `${isDarkTheme ? 'bg-[#b91c1c]' : 'bg-[#dc2626]'} border-[#ef4444] ring-2 ring-[#ef4444] ${cell.isCurrentMonth ? '' : 'opacity-80'}`
-                          : `${isDarkTheme ? 'bg-[#b91c1c] hover:bg-[#c81e1e]' : 'bg-[#dc2626] hover:bg-[#b91c1c]'} border-[#ef4444]/80 hover:border-[#ef4444] ${cell.isCurrentMonth ? '' : 'opacity-70 hover:opacity-95'}`
-                        : isSelected
-                          ? 'border-[var(--border-strong)] bg-[var(--bg-active)]'
-                          : cell.isToday
-                            ? 'border-[var(--border-strong)] bg-[var(--bg-surface)]'
-                            : cell.isCurrentMonth
-                              ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]'
-                              : 'border-transparent bg-transparent opacity-45 hover:opacity-80 hover:bg-[var(--bg-hover)]'
-                  }`}
-                >
-                  {/* Top Row: Day number + Hover Palette Button */}
-                  <div className="mb-1 flex items-center justify-between gap-1">
-                    <span
-                      className={`inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] px-1 text-[11px] font-semibold tabular-nums ${
-                        cell.isToday
-                          ? isPublicRed
-                            ? 'bg-white text-[#b91c1c]'
-                            : 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                          : isPublicRed
-                            ? 'text-white'
-                            : cell.isCurrentMonth
-                              ? 'text-[var(--text-heading)]'
-                              : 'text-[var(--text-faint)]'
-                      }`}
-                    >
-                      {cell.day}
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleColorPicker(cell.dateKey, e.currentTarget);
+                  return (
+                    <div
+                      key={cell.dateKey}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => handleSelectDay(cell.dateKey, cell.year, cell.month)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSelectDay(cell.dateKey, cell.year, cell.month);
+                        }
                       }}
-                      aria-label={`Highlight date ${cell.dateKey}`}
-                      title="Change date highlight color"
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] transition-opacity ${
-                        isPublicRed
-                          ? pickerAnchor?.dateKey === cell.dateKey
-                            ? 'opacity-100 text-white hover:bg-white/20'
-                            : 'opacity-0 group-hover:opacity-100 text-white/90 hover:bg-white/20 hover:text-white'
-                          : pickerAnchor?.dateKey === cell.dateKey || customColor
-                            ? 'opacity-100 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
-                            : 'opacity-0 group-hover:opacity-100 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]'
+                      aria-label={`${formatReadableDate(cell.dateKey)}${
+                        dayHolidays.length > 0 ? `, ${dayHolidays.map((h) => h.name).join(', ')}` : ''
+                      }${dayItems.length > 0 ? `, ${dayItems.length} entries` : ''}`}
+                      aria-pressed={isSelected}
+                      style={cellStyle}
+                      className={`group relative flex min-h-[70px] min-w-0 cursor-pointer flex-col overflow-hidden rounded-lg border p-1.5 text-left transition-all duration-150 ${
+                        customColor
+                          ? isSelected
+                            ? 'border-[var(--border-strong)]'
+                            : 'hover:brightness-105'
+                          : isPublicRed
+                            ? isSelected
+                              ? `${isDarkTheme ? 'bg-[#b91c1c]' : 'bg-[#dc2626]'} border-[#ef4444] ring-2 ring-[#ef4444] ${cell.isCurrentMonth ? '' : 'opacity-80'}`
+                              : `${isDarkTheme ? 'bg-[#b91c1c] hover:bg-[#c81e1e]' : 'bg-[#dc2626] hover:bg-[#b91c1c]'} border-[#ef4444]/80 hover:border-[#ef4444] ${cell.isCurrentMonth ? '' : 'opacity-70 hover:opacity-95'}`
+                            : isSelected
+                              ? 'border-[var(--border-strong)] bg-[var(--bg-active)]'
+                              : cell.isToday
+                                ? 'border-[var(--border-strong)] bg-[var(--bg-surface)]'
+                                : cell.isCurrentMonth
+                                  ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]'
+                                  : 'border-transparent bg-transparent opacity-45 hover:opacity-80 hover:bg-[var(--bg-hover)]'
                       }`}
                     >
-                      <Palette
-                        className="h-3 w-3"
-                        style={customColor ? { color: customColor } : undefined}
-                      />
-                    </button>
-                  </div>
-
-                  {/* Stacked Holiday & Note Preview Chips */}
-                  <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-hidden">
-                    {visibleHolidays.map((holiday, hIdx) => {
-                      const isKH = holiday.source === 'kh';
-                      const pillTone = isPublicRed
-                        ? 'border-l-white bg-black/25 text-white'
-                        : isKH
-                          ? isDarkTheme
-                            ? 'border-l-amber-400 bg-amber-500/15 text-amber-200'
-                            : 'border-l-amber-500 bg-amber-500/15 text-amber-900'
-                          : isDarkTheme
-                            ? 'border-l-cyan-400 bg-cyan-500/15 text-cyan-200'
-                            : 'border-l-cyan-600 bg-cyan-600/12 text-cyan-900';
-                      return (
-                        <div
-                          key={`${holiday.dateKey}-${holiday.source}-${hIdx}`}
-                          title={`${holiday.name} (${isKH ? 'Cambodia' : 'Global'} · ${holiday.type === 'public' ? 'Public Holiday' : 'Observance'})`}
-                          className={`block w-full truncate rounded-l-none rounded-r-[4px] border-l-2 px-1.5 py-[3px] text-left text-[9.5px] font-medium leading-[1.55] ${pillTone}`}
+                      {/* Top Row: Day number + Hover Palette Button */}
+                      <div className="mb-1 flex items-center justify-between gap-1">
+                        <span
+                          className={`inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] px-1 text-[11px] font-semibold tabular-nums ${
+                            cell.isToday
+                              ? isPublicRed
+                                ? 'bg-white text-[#b91c1c]'
+                                : 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                              : isPublicRed
+                                ? 'text-white'
+                                : cell.isCurrentMonth
+                                  ? 'text-[var(--text-heading)]'
+                                  : 'text-[var(--text-faint)]'
+                          }`}
                         >
-                          {holiday.name}
-                        </div>
-                      );
-                    })}
-                    {visiblePills.map((item) => {
-                      const label = item.label;
-                      return (
+                          {cell.day}
+                        </span>
+
                         <button
-                          key={item.id}
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSelectedDateKey(cell.dateKey);
-                            setEditingItemId(item.id);
+                            toggleColorPicker(cell.dateKey, e.currentTarget);
                           }}
-                          title={label}
-                          style={
-                            customColor
-                              ? {
-                                  backgroundColor: hexToRgba(customColor, isDarkTheme ? 0.28 : 0.2),
-                                  borderLeftColor: customColor,
-                                }
-                              : undefined
-                          }
-                          className={`block w-full truncate rounded-l-none rounded-r-[4px] border-l-2 px-1.5 py-[3px] text-left text-[10px] font-medium leading-[1.55] transition-colors ${
-                            customColor
-                              ? 'text-[var(--text-heading)] hover:brightness-110'
-                              : isPublicRed
-                                ? 'border-l-white/80 bg-white/18 text-white hover:bg-white/28'
-                                : 'border-l-[var(--text-muted)] bg-[var(--bg-hover)] text-[var(--text-heading)] hover:bg-[var(--bg-active)]'
+                          aria-label={`Highlight date ${cell.dateKey}`}
+                          title="Change date highlight color"
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] transition-opacity ${
+                            isPublicRed
+                              ? pickerAnchor?.dateKey === cell.dateKey
+                                ? 'opacity-100 text-white hover:bg-white/20'
+                                : 'opacity-0 group-hover:opacity-100 text-white/90 hover:bg-white/20 hover:text-white'
+                              : pickerAnchor?.dateKey === cell.dateKey || customColor
+                                ? 'opacity-100 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
+                                : 'opacity-0 group-hover:opacity-100 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]'
                           }`}
                         >
-                          {label}
+                          <Palette
+                            className="h-3 w-3"
+                            style={customColor ? { color: customColor } : undefined}
+                          />
                         </button>
-                      );
-                    })}
-                    {extraCount > 0 && (
-                      <span
-                        className={`px-1 font-mono text-[9.5px] font-medium tabular-nums ${
-                          isPublicRed ? 'text-white/90' : 'text-[var(--text-muted)]'
-                        }`}
-                      >
-                        +{extraCount} more
-                      </span>
+                      </div>
+
+                      {/* Stacked Holiday & Note Preview Chips */}
+                      <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-hidden">
+                        {visibleHolidays.map((holiday, hIdx) => {
+                          const isKH = holiday.source === 'kh';
+                          const pillTone = isPublicRed
+                            ? 'border-l-white bg-black/25 text-white'
+                            : isKH
+                              ? isDarkTheme
+                                ? 'border-l-amber-400 bg-amber-500/15 text-amber-200'
+                                : 'border-l-amber-500 bg-amber-500/15 text-amber-900'
+                              : isDarkTheme
+                                ? 'border-l-cyan-400 bg-cyan-500/15 text-cyan-200'
+                                : 'border-l-cyan-600 bg-cyan-600/12 text-cyan-900';
+                          return (
+                            <div
+                              key={`${holiday.dateKey}-${holiday.source}-${hIdx}`}
+                              title={`${holiday.name} (${isKH ? 'Cambodia' : 'Global'} · ${holiday.type === 'public' ? 'Public Holiday' : 'Observance'})`}
+                              className={`block w-full truncate rounded-l-none rounded-r-[4px] border-l-2 px-1.5 py-[3px] text-left text-[9.5px] font-medium leading-[1.55] ${pillTone}`}
+                            >
+                              {holiday.name}
+                            </div>
+                          );
+                        })}
+                        {visiblePills.map((item) => {
+                          const label = item.label;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedDateKey(cell.dateKey);
+                                setEditingItemId(item.id);
+                              }}
+                              title={label}
+                              style={
+                                customColor
+                                  ? {
+                                      backgroundColor: hexToRgba(customColor, isDarkTheme ? 0.28 : 0.2),
+                                      borderLeftColor: customColor,
+                                    }
+                                  : undefined
+                              }
+                              className={`block w-full truncate rounded-l-none rounded-r-[4px] border-l-2 px-1.5 py-[3px] text-left text-[10px] font-medium leading-[1.55] transition-colors ${
+                                customColor
+                                  ? 'text-[var(--text-heading)] hover:brightness-110'
+                                  : isPublicRed
+                                    ? 'border-l-white/80 bg-white/18 text-white hover:bg-white/28'
+                                    : 'border-l-[var(--text-muted)] bg-[var(--bg-hover)] text-[var(--text-heading)] hover:bg-[var(--bg-active)]'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          );
+                        })}
+                        {extraCount > 0 && (
+                          <span
+                            className={`px-1 font-mono text-[9.5px] font-medium tabular-nums ${
+                              isPublicRed ? 'text-white/90' : 'text-[var(--text-muted)]'
+                            }`}
+                          >
+                            +{extraCount} more
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+
+            if (!monthTransition) {
+              return (
+                <div className="cal-slide-viewport">
+                  {renderMonthGrid(gridCells, `${viewYear}-${viewMonth}`)}
+                </div>
+              );
+            }
+
+            const fromCells = getMonthGridDays(
+              monthTransition.from.year,
+              monthTransition.from.month,
+              todayKey
+            );
+            const toCells = getMonthGridDays(
+              monthTransition.to.year,
+              monthTransition.to.month,
+              todayKey
+            );
+            const isNext = monthTransition.dir === 'next';
+
+            return (
+              <div className="cal-slide-viewport" data-cal-sliding="true">
+                <div
+                  key={monthTransition.id}
+                  onAnimationEnd={finishMonthTransition}
+                  className={`cal-slide-track ${isNext ? 'is-slide-next' : 'is-slide-prev'}`}
+                >
+                  <div className="cal-slide-panel pr-2">
+                    {renderMonthGrid(
+                      isNext ? fromCells : toCells,
+                      isNext
+                        ? `${monthTransition.from.year}-${monthTransition.from.month}`
+                        : `${monthTransition.to.year}-${monthTransition.to.month}`
+                    )}
+                  </div>
+                  <div className="cal-slide-panel pl-2">
+                    {renderMonthGrid(
+                      isNext ? toCells : fromCells,
+                      isNext
+                        ? `${monthTransition.to.year}-${monthTransition.to.month}`
+                        : `${monthTransition.from.year}-${monthTransition.from.month}`
                     )}
                   </div>
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Right: Selected Date Notes Panel */}

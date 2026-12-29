@@ -19,8 +19,8 @@ export interface CropTransform {
 }
 
 /**
- * Computes the base "contain" scale so the entire image fits cleanly inside
- * the landscape crop frame at 1.0x zoom without cropping off the subject.
+ * Computes the base "cover" scale so the image fills the entire landscape
+ * crop frame edge-to-edge at 1.0x zoom with zero blank letterbox borders.
  */
 export function computeCropBaseScale(
   naturalWidth: number,
@@ -30,7 +30,7 @@ export function computeCropBaseScale(
 ): number {
   const safeW = Math.max(1, naturalWidth);
   const safeH = Math.max(1, naturalHeight);
-  return Math.min(viewportWidth / safeW, viewportHeight / safeH);
+  return Math.max(viewportWidth / safeW, viewportHeight / safeH);
 }
 
 export function computeCropTransform(
@@ -51,8 +51,10 @@ export function computeCropTransform(
   const safeH = Math.max(1, naturalHeight);
   const displayW = safeW * baseScale * clampedZoom;
   const displayH = safeH * baseScale * clampedZoom;
-  const maxOffsetX = Math.max(0, (displayW - viewportWidth) / 2);
-  const maxOffsetY = Math.max(0, (displayH - viewportHeight) / 2);
+  const rawOffsetX = (displayW - viewportWidth) / 2;
+  const rawOffsetY = (displayH - viewportHeight) / 2;
+  const maxOffsetX = rawOffsetX > 1e-6 ? rawOffsetX : 0;
+  const maxOffsetY = rawOffsetY > 1e-6 ? rawOffsetY : 0;
   return { baseScale, displayW, displayH, maxOffsetX, maxOffsetY };
 }
 

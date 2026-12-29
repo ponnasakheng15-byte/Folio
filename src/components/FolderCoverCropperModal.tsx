@@ -68,7 +68,7 @@ export const FolderCoverCropperModal: React.FC<FolderCoverCropperModalProps> = (
   if (!rendered || !imageSrc) return null;
   const exiting = phase === 'closing';
 
-  // Base scale fits the entire image cleanly inside the 1.55:1 landscape viewport at 1.0x zoom
+  // Base scale fills the entire 1.55:1 landscape viewport edge-to-edge at 1.0x zoom (no blank bars)
   const { displayW, displayH, maxOffsetX, maxOffsetY } = computeCropTransform(
     naturalSize.w,
     naturalSize.h,

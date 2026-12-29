@@ -14,6 +14,7 @@ interface FolioDesktopBridge {
   readVaultFile?: (storageKey: string) => Promise<Uint8Array | null>;
   deleteVaultFile?: (storageKey: string) => Promise<boolean>;
   openVaultFileExternal?: (storageKey: string) => Promise<boolean>;
+  setHardwareAcceleration?: (enabled: boolean) => void;
 }
 
 declare global {

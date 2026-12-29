@@ -42,6 +42,7 @@ export interface Folder {
   coverImage?: string; // data URL for small images/GIFs
   coverFileId?: string; // IndexedDB/Electron key for large images/GIFs
   coverImageName?: string;
+  pinned?: boolean;
   createdAt: number;
 }
 

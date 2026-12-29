@@ -6,6 +6,15 @@ export interface FlattenedFolderNode {
   pathLabel: string;
 }
 
+export function sortFoldersPinnedFirst(folders: Folder[]): Folder[] {
+  return [...folders].sort((a, b) => {
+    const aPin = a.pinned ? 1 : 0;
+    const bPin = b.pinned ? 1 : 0;
+    if (aPin !== bPin) return bPin - aPin;
+    return a.name.localeCompare(b.name);
+  });
+}
+
 export function getFolderChildren(folders: Folder[], parentId: string | null): Folder[] {
   return folders
     .filter((f) => (f.parentId ?? null) === parentId)

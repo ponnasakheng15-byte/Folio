@@ -70,6 +70,7 @@ import { countWords, extractTags } from './utils/markdown';
 import {
   DEFAULT_SETTINGS,
   SETTINGS_STORAGE_KEY,
+  applyHardwareAccelerationToDocument,
   applySyntaxColorsToDocument,
   applyTypographyToDocument,
   loadInitialSettings,
@@ -122,7 +123,7 @@ interface DragPreviewState {
   dropZone: SplitDropZone | null;
 }
 
-const SAVE_DEBOUNCE_MS = 350;
+const SAVE_DEBOUNCE_MS = 250;
 
 function makeTabId(): string {
   return `tab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -391,6 +392,23 @@ export default function App() {
     applySyntaxColorsToDocument(settings, activeThemeTokens.isDark);
   }, [settings, activeThemeTokens.isDark]);
 
+  useEffect(() => {
+    applyHardwareAccelerationToDocument(settings.hardwareAcceleration);
+    window.folioDesktop?.setHardwareAcceleration?.(settings.hardwareAcceleration);
+  }, [settings.hardwareAcceleration]);
+
+  // Smart minimize / idle power saving: pause non-essential animations when tab/window is hidden
+  useEffect(() => {
+    const syncVisibility = () => {
+      document.documentElement.dataset.appHidden = document.hidden ? 'true' : 'false';
+    };
+    syncVisibility();
+    document.addEventListener('visibilitychange', syncVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibility);
+    };
+  }, []);
+
   const themeKey = useMemo(
     () => `${settings.activeThemeId}:${activeThemeTokens.bgCanvas}:${activeThemeTokens.accent}`,
     [settings.activeThemeId, activeThemeTokens.bgCanvas, activeThemeTokens.accent]
@@ -416,21 +434,28 @@ export default function App() {
   );
 
   const openTabInPane = useCallback(
-    (paneId: 'left' | 'right', target: Omit<WorkspaceTab, 'id'>, forceNewTab = false) => {
+    (
+      paneId: 'left' | 'right',
+      target: Omit<WorkspaceTab, 'id'>,
+      forceNewTab = false,
+      allowDuplicate = false
+    ) => {
       const targetPaneId = paneId === 'right' && !rightPane ? 'left' : paneId;
       updatePane(targetPaneId, (pane) => {
-        // Reuse existing matching tab if already open
-        const existing = pane.tabs.find((t) => {
-          if (t.kind !== target.kind) return false;
-          if (t.kind === 'note') return t.noteId === target.noteId;
-          if (t.kind === 'board') return t.boardId === target.boardId;
-          if (t.kind === 'file') return t.fileId === target.fileId;
-          return true;
-        });
-        if (existing) {
-          return { ...pane, activeTabId: existing.id };
+        if (!allowDuplicate) {
+          // Reuse existing matching tab if already open
+          const existing = pane.tabs.find((t) => {
+            if (t.kind !== target.kind) return false;
+            if (t.kind === 'note') return t.noteId === target.noteId;
+            if (t.kind === 'board') return t.boardId === target.boardId;
+            if (t.kind === 'file') return t.fileId === target.fileId;
+            return true;
+          });
+          if (existing) {
+            return { ...pane, activeTabId: existing.id };
+          }
         }
-        if (forceNewTab || pane.tabs.length === 0) {
+        if (forceNewTab || allowDuplicate || pane.tabs.length === 0) {
           const newTab: WorkspaceTab = { id: makeTabId(), ...target };
           return { ...pane, tabs: [...pane.tabs, newTab], activeTabId: newTab.id };
         }
@@ -930,6 +955,38 @@ export default function App() {
       ...prev,
       folders: prev.folders.map((f) => (f.id === folderId ? { ...f, color } : f)),
     }));
+  }, []);
+
+  const handleTogglePinFolder = useCallback(
+    (folderId: string) => {
+      let nextPinned = false;
+      let folderName = '';
+      setVault((prev) => ({
+        ...prev,
+        folders: prev.folders.map((f) => {
+          if (f.id !== folderId) return f;
+          nextPinned = !f.pinned;
+          folderName = f.name;
+          return { ...f, pinned: nextPinned };
+        }),
+      }));
+      if (folderName) {
+        showToast(nextPinned ? `Pinned "${folderName}"` : `Unpinned "${folderName}"`);
+      }
+    },
+    [showToast]
+  );
+
+  const handleSearchInSidebar = useCallback((query: string) => {
+    setVault((prev) => ({ ...prev, leftSidebarOpen: true }));
+    if (query) {
+      setSearchQuery(query);
+    }
+    setActiveTagFilter(null);
+    requestAnimationFrame(() => {
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    });
   }, []);
 
   const handleUpdateFolderCover = useCallback(
@@ -1597,7 +1654,7 @@ export default function App() {
           handleCreateNote(null);
           break;
         case 'new-tab':
-          openTabInPane(activePaneId, { kind: 'home', folderId: null }, true);
+          openTabInPane(activePaneId, { kind: 'home', folderId: null }, true, true);
           break;
         case 'close-tab':
           handleCloseTab(focusedPane.id, focusedPane.activeTabId);
@@ -1816,6 +1873,7 @@ export default function App() {
           onRenameFolder={handleRenameFolder}
           onUpdateFolderColor={handleUpdateFolderColor}
           onUpdateFolderCover={handleUpdateFolderCover}
+          onTogglePinFolder={handleTogglePinFolder}
           onDeleteFolder={handleDeleteFolderDirect}
           onCreateNoteInFolder={(fid) => handleCreateNote(fid)}
           onCreateBoardInFolder={(fid) => handleCreateBoard(fid)}
@@ -1932,6 +1990,7 @@ export default function App() {
         onAddCustomDictionaryWord={handleAddCustomDictionaryWord}
         onOpenWikiLink={handleOpenWikiLink}
         onSelectTag={handleSelectTag}
+        onSearchInSidebar={handleSearchInSidebar}
         onCreateNote={() => handleCreateNote(null)}
         onNotify={showToast}
       />
@@ -2035,15 +2094,18 @@ export default function App() {
             </button>
           )}
 
-          {/* Chrome-Style Equal-Width Tabs with Spam-Close Width Lock */}
+          {/* Equal-Width Auto-Shrinking Tabs with Spam-Close Width Lock */}
           <div
             onMouseLeave={() => {
               setLockedTabWidth((cur) => (cur && cur.paneId === pane.id ? null : cur));
             }}
-            className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1"
+            className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto py-1"
           >
-            {pane.tabs.map((tab) => {
+            {pane.tabs.map((tab, index) => {
               const active = tab.id === activeTab.id;
+              const nextTab = pane.tabs[index + 1];
+              const showDivider = Boolean(nextTab) && !active && nextTab.id !== activeTab.id;
+              const isNarrowMode = pane.tabs.length > 4;
               const tabLabel = getTabLabel(tab);
               const isLocked = lockedTabWidth?.paneId === pane.id;
               return (
@@ -2051,7 +2113,7 @@ export default function App() {
                   key={tab.id}
                   onPointerDown={(e) => startTabPointerDrag(e, pane.id, tab, tabLabel)}
                   onClick={() => updatePane(pane.id, (p) => ({ ...p, activeTabId: tab.id }))}
-                  title="Drag to edge to split workspace"
+                  title={tabLabel}
                   style={
                     isLocked
                       ? {
@@ -2060,7 +2122,7 @@ export default function App() {
                         }
                       : undefined
                   }
-                  className={`titlebar-no-drag tab-chrome-item group flex h-[34px] min-w-[110px] max-w-[200px] flex-1 basis-0 cursor-grab select-none items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium active:cursor-grabbing ${
+                  className={`titlebar-no-drag tab-chrome-item group relative flex h-[34px] min-w-[80px] max-w-[220px] flex-1 basis-0 cursor-grab select-none items-center gap-1.5 rounded-lg border px-2 text-xs font-medium active:cursor-grabbing ${
                     active
                       ? 'border-[var(--border-strong)] bg-[var(--bg-active)] text-[var(--text-heading)] shadow-sm'
                       : 'border-transparent text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
@@ -2084,20 +2146,32 @@ export default function App() {
                       handleCloseTab(pane.id, tab.id);
                     }}
                     aria-label={`Close ${tabLabel} tab`}
-                    className="shrink-0 rounded p-0.5 opacity-75 transition-opacity hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)] hover:opacity-100"
+                    className={`shrink-0 items-center justify-center rounded p-0.5 transition-[opacity,width] duration-120 hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)] focus-visible:outline-none ${
+                      active
+                        ? 'inline-flex w-4 opacity-80 hover:opacity-100'
+                        : isNarrowMode
+                          ? 'hidden w-0 opacity-0 group-hover:inline-flex group-hover:w-4 group-hover:opacity-80 hover:opacity-100'
+                          : 'inline-flex w-4 opacity-60 group-hover:opacity-100'
+                    }`}
                   >
                     <X className="h-3 w-3" />
                   </button>
+                  {showDivider && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -right-[2px] top-2 bottom-2 w-px bg-[var(--border-subtle)] group-hover:opacity-0"
+                    />
+                  )}
                 </div>
               );
             })}
 
             <button
               type="button"
-              onClick={() => openTabInPane(pane.id, { kind: 'home', folderId: null }, true)}
+              onClick={() => openTabInPane(pane.id, { kind: 'home', folderId: null }, true, true)}
               aria-label="Open new tab"
               title="New tab (Ctrl/Cmd + T)"
-              className="titlebar-no-drag flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]"
+              className="titlebar-no-drag ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]"
             >
               <Plus className="h-3.5 w-3.5" />
             </button>

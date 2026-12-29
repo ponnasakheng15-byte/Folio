@@ -44,6 +44,7 @@ export interface AppSettings {
   syntaxPaletteId: SyntaxPaletteId;
   customSyntaxColors: SyntaxColorSet;
   showQuickAccessOnHome: boolean;
+  hardwareAcceleration: boolean;
 }
 
 export interface ThemeTokens {

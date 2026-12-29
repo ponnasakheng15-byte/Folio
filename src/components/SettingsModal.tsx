@@ -200,7 +200,7 @@ export function SettingsModal({
       onClick={onClose}
       className={`${
         phase === 'closing' ? 'animate-backdrop-exit pointer-events-none' : 'animate-backdrop'
-      } fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-3 sm:p-6 backdrop-blur-sm`}
+      } fixed inset-0 z-[120] flex items-center justify-center bg-[var(--overlay)] p-3 sm:p-6 backdrop-blur-sm`}
     >
       <div
         role="dialog"
@@ -539,37 +539,75 @@ export function SettingsModal({
                       Home &amp; Workspace
                     </h4>
                   </div>
-                  <div className="flex items-center justify-between gap-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-3">
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-medium text-[var(--text-heading)]">
-                        Show Quick Access on Home
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-3">
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-medium text-[var(--text-heading)]">
+                          Show Quick Access on Home
+                        </div>
+                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                          Display unfiled notes, boards, and files below your folders on the Home dashboard.
+                        </p>
                       </div>
-                      <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                        Display unfiled notes, boards, and files below your folders on the Home dashboard.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={settings.showQuickAccessOnHome}
-                      aria-label="Show Quick Access on Home"
-                      onClick={() =>
-                        onUpdateSettings({ showQuickAccessOnHome: !settings.showQuickAccessOnHome })
-                      }
-                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
-                        settings.showQuickAccessOnHome
-                          ? 'border-[var(--accent)] bg-[var(--accent)]'
-                          : 'border-[var(--border-strong)] bg-[var(--bg-active)]'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-3.5 w-3.5 rounded-full transition-transform duration-150 ${
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={settings.showQuickAccessOnHome}
+                        aria-label="Show Quick Access on Home"
+                        onClick={() =>
+                          onUpdateSettings({ showQuickAccessOnHome: !settings.showQuickAccessOnHome })
+                        }
+                        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
                           settings.showQuickAccessOnHome
-                            ? 'translate-x-[18px] bg-[var(--accent-fg)]'
-                            : 'translate-x-[2px] bg-[var(--text-muted)]'
+                            ? 'border-[var(--accent)] bg-[var(--accent)]'
+                            : 'border-[var(--border-strong)] bg-[var(--bg-active)]'
                         }`}
-                      />
-                    </button>
+                      >
+                        <span
+                          className={`inline-block h-3.5 w-3.5 rounded-full transition-transform duration-150 ${
+                            settings.showQuickAccessOnHome
+                              ? 'translate-x-[18px] bg-[var(--accent-fg)]'
+                              : 'translate-x-[2px] bg-[var(--text-muted)]'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-3">
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-medium text-[var(--text-heading)]">
+                          Hardware acceleration
+                        </div>
+                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                          Turns on Hardware Acceleration, which uses your GPU to make Folio smoother.{' '}
+                          <span className="font-medium text-amber-600 dark:text-amber-400">
+                            If you turn this off, app performance will be severely degraded.
+                          </span>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={settings.hardwareAcceleration}
+                        aria-label="Hardware acceleration"
+                        onClick={() =>
+                          onUpdateSettings({ hardwareAcceleration: !settings.hardwareAcceleration })
+                        }
+                        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
+                          settings.hardwareAcceleration
+                            ? 'border-[var(--accent)] bg-[var(--accent)]'
+                            : 'border-[var(--border-strong)] bg-[var(--bg-active)]'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-3.5 w-3.5 rounded-full transition-transform duration-150 ${
+                            settings.hardwareAcceleration
+                              ? 'translate-x-[18px] bg-[var(--accent-fg)]'
+                              : 'translate-x-[2px] bg-[var(--text-muted)]'
+                          }`}
+                        />
+                      </button>
+                    </div>
                   </div>
                 </section>
               </div>

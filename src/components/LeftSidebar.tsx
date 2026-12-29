@@ -197,12 +197,12 @@ export const LeftSidebar = memo(function LeftSidebar({
           setDropTargetFolderId(null);
           onSidebarDragEnd?.();
         }}
-        className={`group flex items-center gap-1 rounded-md pr-1 transition-colors duration-150 ${
+        className={`group flex h-8 items-center gap-1 rounded-md pl-2 pr-1 transition-colors duration-150 ${
           isActive
             ? 'bg-[var(--bg-active)] text-[var(--text-heading)]'
             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]'
         }`}
-        style={{ paddingLeft: nested ? '0.6rem' : '0.5rem' }}
+        data-nested={nested ? 'true' : 'false'}
       >
         <button
           type="button"
@@ -217,7 +217,7 @@ export const LeftSidebar = memo(function LeftSidebar({
               onSelectNote(note.id, true);
             }
           }}
-          className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left text-[13px] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+          className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left text-[13px] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
         >
           <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center">
             <FileText
@@ -239,7 +239,7 @@ export const LeftSidebar = memo(function LeftSidebar({
           }}
           aria-label={`Delete note "${note.title}"`}
           title={`Delete "${note.title}"`}
-          className="rounded p-1 text-[var(--text-faint)] opacity-0 transition-opacity duration-150 hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--accent)] group-hover:opacity-100"
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--text-faint)] opacity-0 transition-opacity duration-150 hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--accent)] group-hover:opacity-100"
         >
           <Trash2 className="h-3.5 w-3.5" />
         </button>
@@ -270,12 +270,12 @@ export const LeftSidebar = memo(function LeftSidebar({
           onSelectFile?.(file.id, e.ctrlKey || e.metaKey);
           onCloseMobile?.();
         }}
-        className={`group flex cursor-pointer items-center gap-1 rounded-md pr-1 transition-colors duration-150 ${
+        className={`group flex h-8 cursor-pointer items-center gap-1 rounded-md pl-2 pr-1 transition-colors duration-150 ${
           isActive
             ? 'bg-[var(--bg-active)] text-[var(--text-heading)]'
             : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]'
         }`}
-        style={{ paddingLeft: nested ? '0.6rem' : '0.5rem' }}
+        data-nested={nested ? 'true' : 'false'}
       >
         <button
           type="button"
@@ -285,12 +285,12 @@ export const LeftSidebar = memo(function LeftSidebar({
             onSelectFile?.(file.id, e.ctrlKey || e.metaKey);
             onCloseMobile?.();
           }}
-          className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-[13px] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+          className="flex h-full min-w-0 flex-1 items-center gap-1.5 text-left text-[13px] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
         >
           <span className="shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 py-[1px] font-mono text-[9px] font-semibold uppercase leading-none text-[var(--text-muted)]">
             {getFileBadgeLabel(file.ext)}
           </span>
-          <span className="truncate py-0.5 leading-[1.6]">{file.name}</span>
+          <span className="truncate leading-none">{file.name}</span>
         </button>
         {onDeleteFileRequest && (
           <button
@@ -303,7 +303,7 @@ export const LeftSidebar = memo(function LeftSidebar({
             }}
             aria-label={`Delete file "${file.name}"`}
             title={`Delete "${file.name}"`}
-            className="rounded p-1 text-[var(--text-faint)] opacity-0 transition-opacity duration-150 hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--accent)] group-hover:opacity-100"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--text-faint)] opacity-0 transition-opacity duration-150 hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--accent)] group-hover:opacity-100"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
@@ -379,7 +379,7 @@ export const LeftSidebar = memo(function LeftSidebar({
         }`}
       >
         <div
-          className={`group flex items-center gap-0.5 rounded-md pr-1 transition-colors duration-150 hover:bg-[var(--bg-hover)] ${
+          className={`group flex h-8 items-center gap-1 rounded-md pl-2 pr-1 transition-colors duration-150 hover:bg-[var(--bg-hover)] ${
             activeFolderId === folder.id ? 'bg-[var(--bg-active)]/70' : ''
           }`}
         >
@@ -387,11 +387,11 @@ export const LeftSidebar = memo(function LeftSidebar({
             type="button"
             onClick={() => onToggleFolder(folder.id)}
             aria-expanded={isExpanded}
-            className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-heading)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md text-left text-[13px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-heading)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
           >
             <ChevronDown
               data-expanded={isExpanded}
-              className="folder-tree-chevron h-3.5 w-3.5 shrink-0 text-[var(--text-faint)]"
+              className="folder-tree-chevron h-3 w-3 shrink-0 text-[var(--text-faint)]"
             />
             {isExpanded ? (
               <FolderOpen
@@ -422,13 +422,13 @@ export const LeftSidebar = memo(function LeftSidebar({
                     }
                   }}
                   aria-label="Rename folder"
-                  className="w-full rounded border border-[var(--accent)] bg-[var(--bg-input)] px-1.5 py-0.5 text-[13px] text-[var(--text-heading)] focus:outline-none"
+                  className="w-full rounded border border-[var(--accent)] bg-[var(--bg-input)] px-1.5 py-0.5 text-[13px] leading-none text-[var(--text-heading)] focus:outline-none"
                 />
               </form>
             ) : (
               <>
-                <span className="truncate whitespace-nowrap py-0.5 leading-[1.6]">{folder.name}</span>
-                <span className="ml-auto pl-1 font-mono text-[11px] font-normal text-[var(--text-faint)] tabular-nums">
+                <span className="truncate whitespace-nowrap leading-none">{folder.name}</span>
+                <span className="ml-auto pl-1 font-mono text-[11px] font-normal leading-none text-[var(--text-faint)] tabular-nums">
                   {totalCount}
                 </span>
               </>
@@ -436,13 +436,13 @@ export const LeftSidebar = memo(function LeftSidebar({
           </button>
 
           {!isRenaming && (
-            <div className="flex max-w-0 shrink-0 items-center overflow-hidden opacity-0 transition-[max-width,opacity] duration-150 focus-within:max-w-[120px] focus-within:opacity-100 group-hover:max-w-[120px] group-hover:opacity-100">
+            <div className="flex max-w-0 shrink-0 items-center overflow-hidden opacity-0 transition-[max-width,opacity] duration-150 focus-within:max-w-[104px] focus-within:opacity-100 group-hover:max-w-[104px] group-hover:opacity-100">
               <button
                 type="button"
                 onClick={() => startCreateFolder(folder.id)}
                 aria-label={`New subfolder in "${folder.name}"`}
                 title={`New subfolder in ${folder.name}`}
-                className="rounded p-1 text-[var(--text-faint)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-heading)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                className="flex h-6 w-6 items-center justify-center rounded text-[var(--text-faint)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-heading)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
               >
                 <FolderPlus className="h-3.5 w-3.5" />
               </button>
@@ -451,7 +451,7 @@ export const LeftSidebar = memo(function LeftSidebar({
                 onClick={() => onCreateNote(folder.id)}
                 aria-label={`New note in "${folder.name}"`}
                 title={`New note in ${folder.name}`}
-                className="rounded p-1 text-[var(--text-faint)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-heading)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                className="flex h-6 w-6 items-center justify-center rounded text-[var(--text-faint)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-heading)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
               >
                 <FilePlus2 className="h-3.5 w-3.5" />
               </button>
@@ -463,7 +463,7 @@ export const LeftSidebar = memo(function LeftSidebar({
                 }}
                 aria-label={`Rename folder "${folder.name}"`}
                 title={`Rename ${folder.name}`}
-                className="rounded p-1 text-[var(--text-faint)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-heading)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                className="flex h-6 w-6 items-center justify-center rounded text-[var(--text-faint)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-heading)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
               >
                 <Pencil className="h-3 w-3" />
               </button>
@@ -472,7 +472,7 @@ export const LeftSidebar = memo(function LeftSidebar({
                 onClick={() => onDeleteFolderRequest(folder)}
                 aria-label={`Delete folder "${folder.name}"`}
                 title={`Delete ${folder.name}`}
-                className="rounded p-1 text-[var(--text-faint)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+                className="flex h-6 w-6 items-center justify-center rounded text-[var(--text-faint)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
               >
                 <Trash2 className="h-3 w-3" />
               </button>
@@ -698,21 +698,7 @@ export const LeftSidebar = memo(function LeftSidebar({
       {/* Note / Folder Tree */}
       <nav aria-label="Notes and folders" className="flex-1 overflow-y-auto px-2 py-2.5">
         <div className="mb-1.5 flex items-center justify-between px-2 text-xs text-[var(--text-muted)]">
-          <div className="flex items-center gap-1">
-            <span>{isFiltering ? 'Search results' : 'Files'}</span>
-            {!isFiltering && (
-              <button
-                type="button"
-                onClick={onCollapseAllFolders}
-                disabled={expandedFolderIds.length === 0}
-                title="Collapse all folders"
-                aria-label="Collapse all folders"
-                className="flex h-5 w-5 items-center justify-center rounded text-[var(--text-faint)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-[var(--text-faint)]"
-              >
-                <ChevronsDownUp className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+          <span>{isFiltering ? 'Search results' : 'Files'}</span>
           <span className="font-mono text-[11px] tabular-nums">
             {isFiltering ? filteredNotes.length + filteredFiles.length : notes.length + files.length}
           </span>
@@ -740,7 +726,7 @@ export const LeftSidebar = memo(function LeftSidebar({
             </div>
           )
         ) : (
-          <div className="space-y-1">
+          <div className="space-y-0.5">
             {rootFolders.map((folder) => renderFolder(folder, 0))}
 
             <div
@@ -775,7 +761,7 @@ export const LeftSidebar = memo(function LeftSidebar({
                 if (noteId) onMoveNoteToFolder(noteId, null);
                 setDraggedNoteId(null);
               }}
-              className={`space-y-0.5 rounded-md pt-0.5 ${
+              className={`space-y-0.5 rounded-md ${
                 dropTargetFolderId === 'root' ? 'bg-[var(--bg-hover)] ring-1 ring-[var(--border-strong)]' : ''
               }`}
             >

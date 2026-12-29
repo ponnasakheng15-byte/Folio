@@ -7,6 +7,36 @@ const path = require('node:path');
 const APP_TITLE = 'Folio';
 const BG_COLOR = '#09090b';
 const WINDOW_STATE_FILE = 'window-state.json';
+const APP_PREFS_FILE = 'app-prefs.json';
+
+function getAppPrefsPath() {
+  return path.join(app.getPath('userData'), APP_PREFS_FILE);
+}
+
+function loadAppPrefs() {
+  try {
+    const raw = fs.readFileSync(getAppPrefsPath(), 'utf8');
+    const parsed = JSON.parse(raw);
+    return {
+      hardwareAcceleration: typeof parsed.hardwareAcceleration === 'boolean' ? parsed.hardwareAcceleration : true,
+    };
+  } catch {
+    return { hardwareAcceleration: true };
+  }
+}
+
+function saveAppPrefs(prefs) {
+  try {
+    fs.writeFileSync(getAppPrefsPath(), JSON.stringify(prefs, null, 2), 'utf8');
+  } catch {
+    // Ignore non-fatal write errors
+  }
+}
+
+// Apply saved hardware acceleration preference BEFORE Electron creates GPU process
+if (!loadAppPrefs().hardwareAcceleration) {
+  app.disableHardwareAcceleration();
+}
 
 let mainWindow = null;
 
@@ -327,6 +357,10 @@ ipcMain.on('set-title-bar-theme', (_event, payload) => {
   } catch {
     // Ignore on platforms where dynamic overlay isn't supported
   }
+});
+
+ipcMain.on('folio:set-hardware-acceleration', (_event, enabled) => {
+  saveAppPrefs({ hardwareAcceleration: Boolean(enabled) });
 });
 
 ipcMain.handle('folio:save-markdown', async (_event, payload) => {

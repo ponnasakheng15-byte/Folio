@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type SyntheticEvent,
 } from 'react';
@@ -30,9 +31,12 @@ import { countWords } from '../utils/markdown';
 import {
   applyInlineColor,
   detectActiveFormats,
+  indentMarkdownLines,
   insertCodeBlock,
   insertHorizontalRule,
   insertMarkdownLink,
+  insertMarkdownTable,
+  outdentMarkdownLines,
   setLineHeading,
   toggleInlineFormat,
   toggleLinePrefix,
@@ -58,6 +62,7 @@ import {
 import { buildHighlightedMarkdownHtml } from '../utils/markdownHighlight';
 import { flattenFolderTree, getFolderPathLabel } from '../utils/folderTree';
 import { BackToTopButton } from './BackToTopButton';
+import { EditorContextMenu } from './EditorContextMenu';
 import { FormattingToolbar } from './FormattingToolbar';
 import { RichMarkdownEditor, type RichEditorHandle, type SpellPopoverAnchor } from './RichMarkdownEditor';
 
@@ -81,6 +86,7 @@ interface EditorPaneProps {
   onAddCustomDictionaryWord: (word: string) => void;
   onOpenWikiLink: (title: string) => void;
   onSelectTag: (tag: string) => void;
+  onSearchInSidebar?: (query: string) => void;
   onCreateNote: () => void;
   onNotify?: (message: string) => void;
 }
@@ -105,6 +111,7 @@ export function EditorPane({
   onAddCustomDictionaryWord,
   onOpenWikiLink,
   onSelectTag,
+  onSearchInSidebar,
   onCreateNote,
   onNotify,
 }: EditorPaneProps) {
@@ -118,6 +125,13 @@ export function EditorPane({
   const folderMenuRef = useRef<HTMLDivElement>(null);
 
   const [titleDraft, setTitleDraft] = useState(note?.title ?? '');
+  const [contextMenu, setContextMenu] = useState<{
+    open: boolean;
+    x: number;
+    y: number;
+    selectedText: string;
+    source: 'markdown' | 'rich';
+  }>({ open: false, x: 0, y: 0, selectedText: '', source: 'rich' });
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [autocomplete, setAutocomplete] = useState<WikiAutocompleteMatch | null>(null);
   const [selectedSuggestionIdx, setSelectedSuggestionIdx] = useState(0);
@@ -188,6 +202,10 @@ export function EditorPane({
       if (previousContent === nextContent) return;
       let entry = historyRef.current.get(noteId);
       if (!entry) {
+        if (historyRef.current.size >= 20) {
+          const oldestKey = historyRef.current.keys().next().value;
+          if (oldestKey) historyRef.current.delete(oldestKey);
+        }
         entry = { past: [], future: [] };
         historyRef.current.set(noteId, entry);
       }
@@ -221,8 +239,26 @@ export function EditorPane({
     requestAnimationFrame(() => textareaRef.current?.focus());
   };
 
-  // Defer heavy preview parsing, word count & spellchecking so typing latency stays instantaneous
-  const deferredContent = useDeferredValue(note?.content ?? '');
+  // Defer and debounce heavy preview parsing, word count & spellchecking so typing stays instantaneous
+  const rawContent = note?.content ?? '';
+  const deferredContent = useDeferredValue(rawContent);
+  const [debouncedSpellContent, setDebouncedSpellContent] = useState(rawContent);
+  const debouncedSpellNoteIdRef = useRef<string | undefined>(note?.id);
+
+  useEffect(() => {
+    // Switching notes should update immediately without stale underlines from the previous note
+    if (debouncedSpellNoteIdRef.current !== note?.id) {
+      debouncedSpellNoteIdRef.current = note?.id;
+      setDebouncedSpellContent(rawContent);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (!document.hidden) {
+        setDebouncedSpellContent(rawContent);
+      }
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [rawContent, note?.id]);
 
   useEffect(() => {
     setTitleDraft(note?.title ?? '');
@@ -304,12 +340,12 @@ export function EditorPane({
     [folders, note?.folderId]
   );
 
-  const wordCount = useMemo(() => countWords(deferredContent), [deferredContent]);
+  const wordCount = useMemo(() => countWords(debouncedSpellContent), [debouncedSpellContent]);
 
-  // Smart Markdown-aware spellcheck issues (recomputes once full Hunspell dictionary loads)
+  // Smart Markdown-aware spellcheck issues (debounced during typing; recomputes once dictionary loads)
   const spellIssues = useMemo(
-    () => findSpellingIssues(deferredContent, customDictionary),
-    [deferredContent, customDictionary, spellDictVersion]
+    () => findSpellingIssues(debouncedSpellContent, customDictionary),
+    [debouncedSpellContent, customDictionary, spellDictVersion]
   );
 
   const customDictSet = useMemo(
@@ -317,14 +353,15 @@ export function EditorPane({
     [customDictionary]
   );
 
+  const showLiveSpellcheckInBackdrop = rawContent === debouncedSpellContent;
   const editorBackdropHtml = useMemo(
     () =>
-      buildHighlightedMarkdownHtml(note?.content ?? '', {
+      buildHighlightedMarkdownHtml(deferredContent, {
         syntaxEnabled: syntaxHighlightEnabled,
         customDictionary: customDictSet,
-        showSpellcheck: true,
+        showSpellcheck: showLiveSpellcheckInBackdrop,
       }),
-    [note?.content, syntaxHighlightEnabled, customDictSet, spellDictVersion]
+    [deferredContent, syntaxHighlightEnabled, customDictSet, spellDictVersion, showLiveSpellcheckInBackdrop]
   );
 
   const activeSpellIssue = useMemo(
@@ -816,12 +853,17 @@ export function EditorPane({
       const el = e.currentTarget;
       const start = el.selectionStart;
       const end = el.selectionEnd;
-      const updated = `${note.content.slice(0, start)}  ${note.content.slice(end)}`;
-      pushHistoryContent(note.id, note.content, updated);
-      requestAnimationFrame(() => {
-        el.setSelectionRange(start + 2, start + 2);
-        syncAutocomplete(updated, start + 2, start + 2);
-      });
+      const result = e.shiftKey
+        ? outdentMarkdownLines(note.content, start, end)
+        : indentMarkdownLines(note.content, start, end);
+      if (result.content !== note.content) {
+        pushHistoryContent(note.id, note.content, result.content);
+        requestAnimationFrame(() => {
+          el.focus();
+          el.setSelectionRange(result.selectionStart, result.selectionEnd);
+          syncAutocomplete(result.content, result.selectionStart, result.selectionEnd);
+        });
+      }
     }
   };
 
@@ -917,6 +959,16 @@ export function EditorPane({
     commitEditResult({ content: updated, selectionStart: nextPos, selectionEnd: nextPos });
   };
 
+  const handleInsertTable = () => {
+    if (!note) return;
+    if (isTargetingRich && richEditorRef.current) {
+      richEditorRef.current.insertTable();
+      return;
+    }
+    const { start, end } = getSelectionRange();
+    commitEditResult(insertMarkdownTable(note.content, start, end));
+  };
+
   const handleInsertRule = () => {
     if (!note) return;
     if (isTargetingRich && richEditorRef.current) {
@@ -925,6 +977,107 @@ export function EditorPane({
     }
     const { start, end } = getSelectionRange();
     commitEditResult(insertHorizontalRule(note.content, start, end));
+  };
+
+  const handleContextSelectAll = () => {
+    if (contextMenu.source === 'rich' && richEditorRef.current) {
+      richEditorRef.current.selectAll();
+      return;
+    }
+    const el = textareaRef.current;
+    if (el) {
+      el.focus();
+      el.select();
+    }
+  };
+
+  const handleContextCut = async () => {
+    const selected = contextMenu.selectedText;
+    if (!selected) return;
+    try {
+      await navigator.clipboard.writeText(selected);
+    } catch {
+      // Fallback to execCommand below
+    }
+    try {
+      document.execCommand('cut');
+    } catch {
+      if (contextMenu.source === 'markdown' && note) {
+        const el = textareaRef.current;
+        if (el) {
+          const s = el.selectionStart;
+          const e = el.selectionEnd;
+          commitEditResult({
+            content: note.content.slice(0, s) + note.content.slice(e),
+            selectionStart: s,
+            selectionEnd: s,
+          });
+        }
+      }
+    }
+  };
+
+  const handleContextCopy = async () => {
+    const selected = contextMenu.selectedText;
+    if (!selected) return;
+    try {
+      await navigator.clipboard.writeText(selected);
+    } catch {
+      try {
+        document.execCommand('copy');
+      } catch {
+        onNotify?.('Unable to access clipboard.');
+      }
+    }
+  };
+
+  const handleContextPaste = async (plainOnly = false) => {
+    if (contextMenu.source === 'rich' && richEditorRef.current) {
+      richEditorRef.current.focus();
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) {
+          richEditorRef.current.insertPlainText(text);
+        }
+      } catch {
+        try {
+          document.execCommand('paste');
+        } catch {
+          onNotify?.(
+            plainOnly
+              ? 'Use Ctrl+Shift+V to paste as plain text.'
+              : 'Use Ctrl+V to paste from clipboard.'
+          );
+        }
+      }
+      return;
+    }
+    const el = textareaRef.current;
+    if (!el || !note) return;
+    el.focus();
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) {
+        const s = el.selectionStart;
+        const e = el.selectionEnd;
+        const updated = `${note.content.slice(0, s)}${text}${note.content.slice(e)}`;
+        commitEditResult({
+          content: updated,
+          selectionStart: s + text.length,
+          selectionEnd: s + text.length,
+        });
+      }
+    } catch {
+      try {
+        document.execCommand('paste');
+      } catch {
+        onNotify?.(
+          plainOnly
+            ? 'Use Ctrl+Shift+V to paste as plain text.'
+            : 'Use Ctrl+V to paste from clipboard.'
+        );
+      }
+    }
   };
 
   const handleApplyColor = (kind: 'text' | 'highlight', hexColor: string | null) => {
@@ -1345,10 +1498,25 @@ export function EditorPane({
                     handleCursorEvent(e);
                   }}
                   onKeyDown={handleEditorKeyDown}
-                  spellCheck={true}
+                  onContextMenu={(e: ReactMouseEvent<HTMLTextAreaElement>) => {
+                    e.preventDefault();
+                    lastFocusedPaneRef.current = 'markdown';
+                    setFocusedPane('markdown');
+                    const el = e.currentTarget;
+                    const selectedText = el.value.slice(el.selectionStart, el.selectionEnd);
+                    setContextMenu({
+                      open: true,
+                      x: e.clientX,
+                      y: e.clientY,
+                      selectedText,
+                      source: 'markdown',
+                    });
+                  }}
+                  spellCheck={false}
+                  autoCorrect="off"
                   placeholder="Write Markdown here... Type [[ to link a note or # for tags."
                   aria-label="Markdown editor"
-                  className={`editor-input relative z-10 h-full w-full cursor-text resize-none bg-transparent py-6 placeholder:text-[var(--text-faint)] focus:outline-none ${
+                  className={`editor-input hw-accel-layer relative z-10 h-full w-full cursor-text resize-none bg-transparent py-6 placeholder:text-[var(--text-faint)] focus:outline-none ${
                     syntaxHighlightEnabled
                       ? 'text-transparent caret-[var(--text-heading)] selection:bg-[var(--accent)]/25'
                       : 'text-[var(--text-primary)]'
@@ -1478,6 +1646,17 @@ export function EditorPane({
                     if (spellPopoverOpen) dismissSpellPopover();
                   }}
                   onSpellPopoverKeyDown={handleRichSpellPopoverKeyDown}
+                  onContextMenu={(e, selectedText) => {
+                    lastFocusedPaneRef.current = 'rich';
+                    setFocusedPane('rich');
+                    setContextMenu({
+                      open: true,
+                      x: e.clientX,
+                      y: e.clientY,
+                      selectedText,
+                      source: 'rich',
+                    });
+                  }}
                   onOpenWikiLink={onOpenWikiLink}
                   onSelectTag={onSelectTag}
                   onNotify={onNotify}
@@ -1510,9 +1689,9 @@ export function EditorPane({
               data-placement={spellPopoverPos.placement}
               className={`${
                 spellPopoverClosing ? 'animate-spell-pop-exit' : 'animate-spell-pop'
-              } surface-popover pointer-events-auto flex max-w-[min(420px,calc(100vw-24px))] flex-wrap items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs shadow-xl shadow-black/50`}
+              } surface-popover pointer-events-auto flex max-w-[min(420px,calc(100vw-24px))] flex-wrap items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-xs shadow-xl shadow-black/20 dark:shadow-black/50`}
             >
-              <SpellCheck2 className="h-3.5 w-3.5 shrink-0 text-red-400" />
+              <SpellCheck2 className="h-3.5 w-3.5 shrink-0 text-red-500 dark:text-red-400" />
               <span className="font-mono text-[11px] text-[var(--text-muted)] line-through">
                 {renderedSpellIssue.word}
               </span>
@@ -1538,8 +1717,8 @@ export function EditorPane({
                         style={{ outline: 'none' }}
                         className={`rounded-md border px-2 py-0.5 font-medium outline-none focus:outline-none focus-visible:outline-none transition-colors duration-100 ${
                           isActive
-                            ? 'border-white bg-white text-[#09090b]'
-                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-heading)] hover:bg-[var(--bg-hover)]'
+                            ? 'border-[#09090b] bg-[#09090b] text-white dark:border-white dark:bg-white dark:text-[#09090b]'
+                            : 'border-transparent bg-black/5 text-[var(--text-primary)] hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10'
                         }`}
                       >
                         {suggestion}
@@ -1563,8 +1742,8 @@ export function EditorPane({
                 title="Add to custom dictionary (ArrowDown + Tab/Enter)"
                 className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] outline-none focus:outline-none focus-visible:outline-none transition-colors duration-100 ${
                   dictOptionFocused
-                    ? 'border-white bg-white font-medium text-[#09090b]'
-                    : 'border-transparent text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]'
+                    ? 'border-[#09090b] bg-[#09090b] font-medium text-white dark:border-white dark:bg-white dark:text-[#09090b]'
+                    : 'border-transparent text-[var(--text-muted)] hover:bg-black/5 hover:text-[var(--text-primary)] dark:hover:bg-white/5'
                 }`}
               >
                 <BookPlus className="h-3 w-3" />
@@ -1574,6 +1753,30 @@ export function EditorPane({
           </div>,
           document.body
         )}
+
+      <EditorContextMenu
+        open={contextMenu.open}
+        x={contextMenu.x}
+        y={contextMenu.y}
+        selectedText={contextMenu.selectedText}
+        onClose={() => setContextMenu((prev) => (prev.open ? { ...prev, open: false } : prev))}
+        onInsertLink={handleInsertLink}
+        onInsertWikiLink={handleInsertWikiLink}
+        onSelectAll={handleContextSelectAll}
+        onSearchNotes={(q) => onSearchInSidebar?.(q)}
+        onToggleInline={handleToggleInline}
+        onToggleUnderline={handleToggleUnderline}
+        onApplyColor={handleApplyColor}
+        onSetHeading={handleSetHeading}
+        onToggleList={handleToggleList}
+        onInsertCodeBlock={handleInsertCodeBlock}
+        onInsertTable={handleInsertTable}
+        onInsertRule={handleInsertRule}
+        onCut={() => void handleContextCut()}
+        onCopy={() => void handleContextCopy()}
+        onPaste={() => void handleContextPaste(false)}
+        onPastePlain={() => void handleContextPaste(true)}
+      />
     </div>
   );
 }

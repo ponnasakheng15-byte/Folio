@@ -43,9 +43,12 @@ export interface RichEditorHandle {
   setHeading: (level: HeadingLevel) => void;
   toggleList: (kind: ListPrefixKind) => void;
   insertCodeBlock: () => void;
+  insertTable: () => void;
   insertLink: () => void;
   insertWikiLink: () => void;
   insertRule: () => void;
+  insertPlainText: (text: string) => void;
+  selectAll: () => void;
   applyColor: (kind: 'text' | 'highlight', hexColor: string | null) => void;
   getActiveFormats: () => ActiveFormats;
   replaceActiveSpellIssue: (replacement: string) => void;
@@ -66,6 +69,7 @@ interface RichMarkdownEditorProps {
   onSpellPointerTrigger?: (issue: SpellIssue, anchor: SpellPopoverAnchor) => void;
   onSpellDismiss?: () => void;
   onSpellPopoverKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => boolean;
+  onContextMenu?: (e: ReactMouseEvent<HTMLDivElement>, selectedText: string) => void;
   onOpenWikiLink?: (title: string) => void;
   onSelectTag?: (tag: string) => void;
   onNotify?: (message: string) => void;
@@ -300,6 +304,7 @@ export const RichMarkdownEditor = forwardRef<RichEditorHandle, RichMarkdownEdito
       onSpellPointerTrigger,
       onSpellDismiss,
       onSpellPopoverKeyDown,
+      onContextMenu,
       onOpenWikiLink,
       onSelectTag,
       onNotify,
@@ -397,6 +402,27 @@ export const RichMarkdownEditor = forwardRef<RichEditorHandle, RichMarkdownEdito
       }
     }, [customDictionary]);
 
+    const spellScanTimerRef = useRef<number | null>(null);
+    const scheduleSpellHighlights = useCallback(() => {
+      if (spellScanTimerRef.current !== null) {
+        window.clearTimeout(spellScanTimerRef.current);
+      }
+      spellScanTimerRef.current = window.setTimeout(() => {
+        spellScanTimerRef.current = null;
+        if (!document.hidden) {
+          refreshSpellHighlights();
+        }
+      }, 200);
+    }, [refreshSpellHighlights]);
+
+    useEffect(() => {
+      return () => {
+        if (spellScanTimerRef.current !== null) {
+          window.clearTimeout(spellScanTimerRef.current);
+        }
+      };
+    }, []);
+
     const enhanceCodeBlocks = useCallback((allowAutoFormat: boolean) => {
       const root = rootRef.current;
       if (!root) return;
@@ -452,8 +478,8 @@ export const RichMarkdownEditor = forwardRef<RichEditorHandle, RichMarkdownEdito
       onChange(nextMd);
       saveCurrentRange();
       onActiveFormatsChange?.(detectDomActiveFormats(root));
-      refreshSpellHighlights();
-    }, [onActiveFormatsChange, onChange, refreshSpellHighlights, saveCurrentRange]);
+      scheduleSpellHighlights();
+    }, [onActiveFormatsChange, onChange, saveCurrentRange, scheduleSpellHighlights]);
 
     const lastAutoFormatRef = useRef(autoFormatCode);
     useEffect(() => {
@@ -844,6 +870,81 @@ export const RichMarkdownEditor = forwardRef<RichEditorHandle, RichMarkdownEdito
       emitMarkdown();
     }, [emitMarkdown, ensureFocusedSelection, existingTitles]);
 
+    const handleInsertTable = useCallback(() => {
+      const root = rootRef.current;
+      if (!root) return;
+      const range = ensureFocusedSelection();
+      if (!range) return;
+
+      const table = document.createElement('table');
+      const thead = document.createElement('thead');
+      const headRow = document.createElement('tr');
+      for (let i = 1; i <= 3; i++) {
+        const th = document.createElement('th');
+        th.textContent = `Column ${i}`;
+        headRow.appendChild(th);
+      }
+      thead.appendChild(headRow);
+
+      const tbody = document.createElement('tbody');
+      const bodyRow = document.createElement('tr');
+      for (let i = 1; i <= 3; i++) {
+        const td = document.createElement('td');
+        td.textContent = `Cell ${i}`;
+        bodyRow.appendChild(td);
+      }
+      tbody.appendChild(bodyRow);
+      table.appendChild(thead);
+      table.appendChild(tbody);
+
+      const pAfter = document.createElement('p');
+      pAfter.innerHTML = '<br>';
+      const direct = findDirectBlockChild(range.startContainer, root);
+      if (direct) {
+        direct.after(table);
+        table.after(pAfter);
+      } else {
+        root.appendChild(table);
+        root.appendChild(pAfter);
+      }
+      const firstTh = headRow.querySelector('th');
+      if (firstTh) {
+        selectNodeContents(firstTh);
+      }
+      emitMarkdown();
+    }, [emitMarkdown, ensureFocusedSelection]);
+
+    const handleInsertPlainText = useCallback(
+      (text: string) => {
+        const root = rootRef.current;
+        if (!root || !text) return;
+        const range = ensureFocusedSelection();
+        if (!range) return;
+        const escaped = escapeHtml(text).replace(/\r\n|\n/g, '<br>');
+        try {
+          document.execCommand('insertHTML', false, escaped);
+        } catch {
+          range.deleteContents();
+          range.insertNode(document.createTextNode(text));
+        }
+        emitMarkdown();
+      },
+      [emitMarkdown, ensureFocusedSelection]
+    );
+
+    const handleSelectAll = useCallback(() => {
+      const root = rootRef.current;
+      if (!root) return;
+      root.focus();
+      const sel = window.getSelection();
+      if (!sel) return;
+      const range = document.createRange();
+      range.selectNodeContents(root);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      saveCurrentRange();
+    }, [saveCurrentRange]);
+
     const handleInsertRule = useCallback(() => {
       const root = rootRef.current;
       if (!root) return;
@@ -986,9 +1087,12 @@ export const RichMarkdownEditor = forwardRef<RichEditorHandle, RichMarkdownEdito
         setHeading: handleSetHeading,
         toggleList: handleToggleList,
         insertCodeBlock: handleInsertCodeBlock,
+        insertTable: handleInsertTable,
         insertLink: handleInsertLink,
         insertWikiLink: handleInsertWikiLink,
         insertRule: handleInsertRule,
+        insertPlainText: handleInsertPlainText,
+        selectAll: handleSelectAll,
         applyColor: handleApplyColor,
         getActiveFormats: () => (rootRef.current ? detectDomActiveFormats(rootRef.current) : EMPTY_FORMATS),
         replaceActiveSpellIssue,
@@ -998,8 +1102,11 @@ export const RichMarkdownEditor = forwardRef<RichEditorHandle, RichMarkdownEdito
         handleApplyColor,
         handleInsertCodeBlock,
         handleInsertLink,
+        handleInsertPlainText,
         handleInsertRule,
+        handleInsertTable,
         handleInsertWikiLink,
+        handleSelectAll,
         handleSetHeading,
         handleToggleInline,
         handleToggleList,
@@ -1057,6 +1164,100 @@ export const RichMarkdownEditor = forwardRef<RichEditorHandle, RichMarkdownEdito
       if (!root) return;
 
       if (spellPopoverOpen && onSpellPopoverKeyDown && onSpellPopoverKeyDown(e)) {
+        return;
+      }
+
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount > 0) {
+          const range = sel.getRangeAt(0);
+          const li = findAncestor(
+            range.startContainer,
+            root,
+            (el) => el.tagName.toLowerCase() === 'li'
+          );
+          if (li && li.parentElement) {
+            const parentList = li.parentElement;
+            if (!e.shiftKey) {
+              const prevLi = li.previousElementSibling as HTMLElement | null;
+              if (prevLi && prevLi.tagName.toLowerCase() === 'li') {
+                const listTag = parentList.tagName.toLowerCase() === 'ol' ? 'ol' : 'ul';
+                let nestedList = Array.from(prevLi.children).find(
+                  (child) =>
+                    child.tagName.toLowerCase() === 'ul' || child.tagName.toLowerCase() === 'ol'
+                ) as HTMLElement | undefined;
+                if (!nestedList) {
+                  nestedList = document.createElement(listTag);
+                  prevLi.appendChild(nestedList);
+                }
+                nestedList.appendChild(li);
+                sel.removeAllRanges();
+                sel.addRange(range);
+                emitMarkdown();
+                return;
+              }
+            } else {
+              const outerLi = parentList.parentElement;
+              const outerList = outerLi?.parentElement;
+              if (
+                outerLi &&
+                outerLi.tagName.toLowerCase() === 'li' &&
+                outerList &&
+                (outerList.tagName.toLowerCase() === 'ul' ||
+                  outerList.tagName.toLowerCase() === 'ol')
+              ) {
+                outerLi.after(li);
+                if (parentList.children.length === 0) {
+                  parentList.remove();
+                }
+                sel.removeAllRanges();
+                sel.addRange(range);
+                emitMarkdown();
+                return;
+              }
+            }
+          }
+
+          if (!e.shiftKey) {
+            try {
+              document.execCommand('insertText', false, '  ');
+            } catch {
+              const spaces = document.createTextNode('  ');
+              range.deleteContents();
+              range.insertNode(spaces);
+              range.setStartAfter(spaces);
+              range.collapse(true);
+              sel.removeAllRanges();
+              sel.addRange(range);
+            }
+            emitMarkdown();
+            return;
+          }
+
+          // Shift+Tab outside nested list: remove up to 2 leading spaces/nbsp on current text line
+          const startNode = range.startContainer;
+          if (startNode.nodeType === Node.TEXT_NODE) {
+            const txt = startNode.nodeValue ?? '';
+            const offset = range.startOffset;
+            const before = txt.slice(0, offset);
+            const lastNl = before.lastIndexOf('\n');
+            const lineStart = lastNl + 1;
+            const leading = txt.slice(lineStart);
+            const match = leading.match(/^(?:[ \u00a0]{1,2}|\t)/);
+            if (match) {
+              const removeLen = match[0].length;
+              startNode.nodeValue = txt.slice(0, lineStart) + txt.slice(lineStart + removeLen);
+              const nextPos = Math.max(lineStart, offset - removeLen);
+              const nextRange = document.createRange();
+              nextRange.setStart(startNode, nextPos);
+              nextRange.collapse(true);
+              sel.removeAllRanges();
+              sel.addRange(nextRange);
+              emitMarkdown();
+            }
+          }
+        }
         return;
       }
 
@@ -1420,6 +1621,8 @@ export const RichMarkdownEditor = forwardRef<RichEditorHandle, RichMarkdownEdito
         ref={rootRef}
         contentEditable
         suppressContentEditableWarning
+        spellCheck={false}
+        autoCorrect="off"
         role="textbox"
         aria-multiline="true"
         aria-label="Rich text editor"
@@ -1438,6 +1641,13 @@ export const RichMarkdownEditor = forwardRef<RichEditorHandle, RichMarkdownEdito
         onClick={handleClick}
         onMouseUp={() => checkPointerSpellTrigger()}
         onDoubleClick={handleDoubleClick}
+        onContextMenu={(e) => {
+          if (!onContextMenu) return;
+          e.preventDefault();
+          saveCurrentRange();
+          const selectedText = window.getSelection()?.toString() ?? '';
+          onContextMenu(e, selectedText);
+        }}
         className={`rich-editor editor-prose w-full min-h-full cursor-text pb-24 focus:outline-none ${className}`}
       />
     );

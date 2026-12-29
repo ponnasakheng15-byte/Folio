@@ -23,4 +23,6 @@ contextBridge.exposeInMainWorld('folioDesktop', {
     ipcRenderer.invoke('folio:delete-vault-file', storageKey),
   openVaultFileExternal: (storageKey) =>
     ipcRenderer.invoke('folio:open-vault-file-external', storageKey),
+  setHardwareAcceleration: (enabled) =>
+    ipcRenderer.send('folio:set-hardware-acceleration', Boolean(enabled)),
 });

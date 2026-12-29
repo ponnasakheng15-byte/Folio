@@ -11,6 +11,8 @@ import {
   MoreHorizontal,
   Palette,
   Pencil,
+  Pin,
+  PinOff,
   Plus,
   Search,
   Trash2,
@@ -32,6 +34,7 @@ import {
   getFolderChildren,
   getNextDefaultFolderName,
   getSubtreeFolderIds,
+  sortFoldersPinnedFirst,
 } from '../utils/folderTree';
 import {
   deriveFolderSleeveColors,
@@ -62,6 +65,7 @@ interface HomeViewProps {
   onRenameFolder: (folderId: string, name: string) => void;
   onUpdateFolderColor: (folderId: string, color: string) => void;
   onUpdateFolderCover?: (folderId: string, cover: FolderCoverPatch | null) => void;
+  onTogglePinFolder?: (folderId: string) => void;
   onDeleteFolder: (folderId: string) => void;
   onCreateNoteInFolder: (folderId: string | null) => void;
   onCreateBoardInFolder: (folderId: string | null) => void;
@@ -137,6 +141,7 @@ function FolderCardMenu({
   onChangeColor,
   onPickCover,
   onRemoveCover,
+  onTogglePin,
   onDelete,
   onClose,
 }: {
@@ -146,6 +151,7 @@ function FolderCardMenu({
   onChangeColor: (color: string) => void;
   onPickCover: () => void;
   onRemoveCover: () => void;
+  onTogglePin: () => void;
   onDelete: () => void;
   onClose: () => void;
 }) {
@@ -291,6 +297,18 @@ function FolderCardMenu({
           <span>Remove Cover</span>
         </button>
       )}
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onTogglePin();
+          onClose();
+        }}
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-heading)]"
+      >
+        {folder.pinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
+        <span>{folder.pinned ? 'Unpin Folder' : 'Pin Folder'}</span>
+      </button>
       <div className="my-1 border-t border-[var(--border-subtle)]" />
       <button
         type="button"
@@ -333,6 +351,7 @@ export const HomeView = memo(function HomeView({
   onRenameFolder,
   onUpdateFolderColor,
   onUpdateFolderCover,
+  onTogglePinFolder,
   onDeleteFolder,
   onCreateNoteInFolder,
   onCreateBoardInFolder,
@@ -379,16 +398,16 @@ export const HomeView = memo(function HomeView({
 
   const filteredFolders = useMemo(() => {
     if (normalizedQuery) {
-      return [...folders]
-        .filter((f) => f.name.toLowerCase().includes(normalizedQuery))
-        .sort((a, b) => a.name.localeCompare(b.name));
+      return sortFoldersPinnedFirst(
+        folders.filter((f) => f.name.toLowerCase().includes(normalizedQuery))
+      );
     }
-    return getFolderChildren(folders, null);
+    return sortFoldersPinnedFirst(getFolderChildren(folders, null));
   }, [folders, normalizedQuery]);
 
   const childSubfolders = useMemo(() => {
     if (!activeFolder) return [];
-    const list = getFolderChildren(folders, activeFolder.id);
+    const list = sortFoldersPinnedFirst(getFolderChildren(folders, activeFolder.id));
     if (!normalizedQuery) return list;
     return list.filter((f) => f.name.toLowerCase().includes(normalizedQuery));
   }, [folders, activeFolder, normalizedQuery]);
@@ -811,6 +830,16 @@ export const HomeView = memo(function HomeView({
               </div>
 
               <div className="flex shrink-0 items-center gap-1">
+                {folder.pinned && (
+                  <span
+                    data-testid={`folder-pin-badge-${folder.id}`}
+                    title="Pinned folder"
+                    aria-label="Pinned folder"
+                    className="flex h-6 w-6 items-center justify-center rounded-md bg-black/55 text-white shadow-sm backdrop-blur-xs"
+                  >
+                    <Pin className="h-3 w-3 fill-current" />
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={(e) => {
@@ -1238,6 +1267,9 @@ export const HomeView = memo(function HomeView({
           }}
           onRemoveCover={() => {
             onUpdateFolderCover?.(menuAnchor.folder.id, null);
+          }}
+          onTogglePin={() => {
+            onTogglePinFolder?.(menuAnchor.folder.id);
           }}
           onDelete={() => onDeleteFolder(menuAnchor.folder.id)}
           onClose={() => setMenuAnchor(null)}

@@ -507,3 +507,125 @@ export function insertMarkdownLink(
   const urlStart = start + label.length + 3;
   return { content: updated, selectionStart: urlStart, selectionEnd: urlStart + url.length };
 }
+
+export function insertMarkdownTable(
+  content: string,
+  selectionStart: number,
+  selectionEnd: number
+): TextEditResult {
+  const start = Math.max(0, Math.min(selectionStart, content.length));
+  const end = Math.max(start, Math.min(selectionEnd, content.length));
+  const needLeading = start > 0 && content[start - 1] !== '\n' ? '\n\n' : start > 0 ? '\n' : '';
+  const needTrailing = end < content.length && content[end] !== '\n' ? '\n\n' : '\n';
+  const header = '| Column 1 | Column 2 | Column 3 |';
+  const table = `${needLeading}${header}\n| --- | --- | --- |\n| Cell 1 | Cell 2 | Cell 3 |${needTrailing}`;
+  const updated = content.slice(0, start) + table + content.slice(end);
+  const firstHeaderStart = start + needLeading.length + 2;
+  return {
+    content: updated,
+    selectionStart: firstHeaderStart,
+    selectionEnd: firstHeaderStart + 'Column 1'.length,
+  };
+}
+
+export function indentMarkdownLines(
+  content: string,
+  selectionStart: number,
+  selectionEnd: number,
+  indentUnit = '  '
+): TextEditResult {
+  const start = Math.max(0, Math.min(selectionStart, content.length));
+  const end = Math.max(start, Math.min(selectionEnd, content.length));
+  const selected = content.slice(start, end);
+
+  // Single caret (no selection): indent list line from start, otherwise insert spaces at caret
+  if (start === end) {
+    const lineStart = content.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+    const lineEndIdx = content.indexOf('\n', start);
+    const lineEnd = lineEndIdx === -1 ? content.length : lineEndIdx;
+    const currentLine = content.slice(lineStart, lineEnd);
+    const isListLine = /^\s*(?:[-*+]|\d+[.)]|>)\s/.test(currentLine);
+    if (isListLine) {
+      const updated = content.slice(0, lineStart) + indentUnit + content.slice(lineStart);
+      return {
+        content: updated,
+        selectionStart: start + indentUnit.length,
+        selectionEnd: start + indentUnit.length,
+      };
+    }
+    const updated = content.slice(0, start) + indentUnit + content.slice(end);
+    return {
+      content: updated,
+      selectionStart: start + indentUnit.length,
+      selectionEnd: start + indentUnit.length,
+    };
+  }
+
+  // Multi-line selection: indent every covered line
+  if (selected.includes('\n')) {
+    const lineStart = content.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+    const lineEndIdx = content.indexOf('\n', end > start && content[end - 1] === '\n' ? end - 1 : end);
+    const lineEnd = lineEndIdx === -1 ? content.length : lineEndIdx;
+    const block = content.slice(lineStart, lineEnd);
+    const lines = block.split('\n');
+    const replacement = lines.map((line) => `${indentUnit}${line}`).join('\n');
+    const updated = content.slice(0, lineStart) + replacement + content.slice(lineEnd);
+    return {
+      content: updated,
+      selectionStart: start + indentUnit.length,
+      selectionEnd: end + indentUnit.length * lines.length,
+    };
+  }
+
+  // Single-line selection: insert spaces at selection start replacing selection
+  const updated = content.slice(0, start) + indentUnit + content.slice(end);
+  return {
+    content: updated,
+    selectionStart: start + indentUnit.length,
+    selectionEnd: start + indentUnit.length,
+  };
+}
+
+export function outdentMarkdownLines(
+  content: string,
+  selectionStart: number,
+  selectionEnd: number,
+  indentUnit = '  '
+): TextEditResult {
+  const start = Math.max(0, Math.min(selectionStart, content.length));
+  const end = Math.max(start, Math.min(selectionEnd, content.length));
+  const lineStart = content.lastIndexOf('\n', Math.max(0, start - 1)) + 1;
+  const lineEndIdx = content.indexOf('\n', end > start && content[end - 1] === '\n' ? end - 1 : end);
+  const lineEnd = lineEndIdx === -1 ? content.length : lineEndIdx;
+
+  const block = content.slice(lineStart, lineEnd);
+  const lines = block.split('\n');
+  let removedFirst = 0;
+  let removedTotal = 0;
+
+  const outdented = lines.map((line, idx) => {
+    let removeCount = 0;
+    if (line.startsWith(indentUnit)) {
+      removeCount = indentUnit.length;
+    } else if (line.startsWith('\t')) {
+      removeCount = 1;
+    } else {
+      const leadSpaces = line.match(/^ +/)?.[0].length ?? 0;
+      removeCount = Math.min(leadSpaces, indentUnit.length);
+    }
+    if (idx === 0) removedFirst = removeCount;
+    removedTotal += removeCount;
+    return line.slice(removeCount);
+  });
+
+  if (removedTotal === 0) {
+    return { content, selectionStart: start, selectionEnd: end };
+  }
+
+  const replacement = outdented.join('\n');
+  const updated = content.slice(0, lineStart) + replacement + content.slice(lineEnd);
+  const nextStart = Math.max(lineStart, start - removedFirst);
+  const nextEnd = Math.max(nextStart, end - removedTotal);
+  return { content: updated, selectionStart: nextStart, selectionEnd: nextEnd };
+}
+

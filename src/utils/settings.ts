@@ -8,6 +8,7 @@ import {
 import { normalizeHexColor } from './themes';
 
 export const SETTINGS_STORAGE_KEY = 'folio-settings-v1';
+export const HARDWARE_ACCEL_STORAGE_KEY = 'folio-hardware-acceleration';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   activeThemeId: 'obsidian-dark',
@@ -32,6 +33,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   syntaxPaletteId: DEFAULT_SYNTAX_PALETTE_ID,
   customSyntaxColors: getPresetSyntaxColors(DEFAULT_SYNTAX_PALETTE_ID, true),
   showQuickAccessOnHome: true,
+  hardwareAcceleration: true,
 };
 
 const SAFE_FONT_NAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9\s-]{0,48}$/;
@@ -123,6 +125,16 @@ export function applySyntaxColorsToDocument(settings: AppSettings, isDark: boole
   root.style.setProperty('--md-underline', resolved.underline);
   root.style.setProperty('--md-strike', resolved.strikethrough);
   root.style.setProperty('--md-highlight', resolved.highlight);
+}
+
+export function applyHardwareAccelerationToDocument(enabled: boolean): void {
+  if (typeof document === 'undefined') return;
+  document.documentElement.dataset.hwAccel = enabled ? 'on' : 'off';
+  try {
+    window.localStorage.setItem(HARDWARE_ACCEL_STORAGE_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 export function parseSettings(raw: unknown): AppSettings {
@@ -245,14 +257,25 @@ export function parseSettings(raw: unknown): AppSettings {
       typeof s.showQuickAccessOnHome === 'boolean'
         ? s.showQuickAccessOnHome
         : DEFAULT_SETTINGS.showQuickAccessOnHome,
+    hardwareAcceleration:
+      typeof s.hardwareAcceleration === 'boolean'
+        ? s.hardwareAcceleration
+        : DEFAULT_SETTINGS.hardwareAcceleration,
   };
 }
 
 export function loadInitialSettings(): AppSettings {
   try {
+    const hwRaw = window.localStorage.getItem(HARDWARE_ACCEL_STORAGE_KEY);
+    const hwOverride = hwRaw === 'false' ? false : hwRaw === 'true' ? true : undefined;
     const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (!raw) return DEFAULT_SETTINGS;
-    return parseSettings(JSON.parse(raw));
+    if (!raw) {
+      return hwOverride !== undefined
+        ? { ...DEFAULT_SETTINGS, hardwareAcceleration: hwOverride }
+        : DEFAULT_SETTINGS;
+    }
+    const parsed = parseSettings(JSON.parse(raw));
+    return hwOverride !== undefined ? { ...parsed, hardwareAcceleration: hwOverride } : parsed;
   } catch {
     return DEFAULT_SETTINGS;
   }

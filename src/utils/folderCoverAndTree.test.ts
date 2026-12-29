@@ -10,7 +10,8 @@ import {
   computeCropTransform,
   computeExportDrawRect,
 } from './folderCoverCrop';
-import { expandFolderPath, getAncestorFolderIds } from './folderTree';
+import { expandFolderPath, getAncestorFolderIds, sortFoldersPinnedFirst } from './folderTree';
+import { indentMarkdownLines, insertMarkdownTable, outdentMarkdownLines } from './formatting';
 import type { Folder } from '../types/vault';
 
 describe('folderCoverCrop', () => {
@@ -19,25 +20,25 @@ describe('folderCoverCrop', () => {
     assert.ok(Math.abs(EXPORT_WIDTH / EXPORT_HEIGHT - FOLDER_COVER_ASPECT) < 0.001);
   });
 
-  it('fits entire portrait and square images cleanly inside the frame at 1.0x zoom', () => {
+  it('fills the entire 1.55:1 frame edge-to-edge for portrait and square images at 1.0x zoom', () => {
     const portrait = computeCropTransform(800, 1200, 1);
-    assert.ok(portrait.displayH <= CROP_VIEWPORT_HEIGHT + 0.01);
-    assert.ok(portrait.displayW <= CROP_VIEWPORT_WIDTH + 0.01);
+    assert.ok(Math.abs(portrait.displayW - CROP_VIEWPORT_WIDTH) < 0.01);
+    assert.ok(portrait.displayH > CROP_VIEWPORT_HEIGHT);
     assert.equal(portrait.maxOffsetX, 0);
-    assert.equal(portrait.maxOffsetY, 0);
+    assert.ok(portrait.maxOffsetY > 0);
 
     const square = computeCropTransform(1000, 1000, 1);
-    assert.ok(Math.abs(square.displayH - CROP_VIEWPORT_HEIGHT) < 0.01);
-    assert.ok(Math.abs(square.displayW - CROP_VIEWPORT_HEIGHT) < 0.01);
+    assert.ok(Math.abs(square.displayW - CROP_VIEWPORT_WIDTH) < 0.01);
+    assert.ok(Math.abs(square.displayH - CROP_VIEWPORT_WIDTH) < 0.01);
     assert.equal(square.maxOffsetX, 0);
-    assert.equal(square.maxOffsetY, 0);
+    assert.ok(square.maxOffsetY > 0);
   });
 
-  it('fits wide panoramic images horizontally without cutting off sides at 1.0x zoom', () => {
+  it('fills the entire frame vertically for wide panoramic images at 1.0x zoom', () => {
     const wide = computeCropTransform(2400, 800, 1);
-    assert.ok(Math.abs(wide.displayW - CROP_VIEWPORT_WIDTH) < 0.01);
-    assert.ok(wide.displayH < CROP_VIEWPORT_HEIGHT);
-    assert.equal(wide.maxOffsetX, 0);
+    assert.ok(Math.abs(wide.displayH - CROP_VIEWPORT_HEIGHT) < 0.01);
+    assert.ok(wide.displayW > CROP_VIEWPORT_WIDTH);
+    assert.ok(wide.maxOffsetX > 0);
     assert.equal(wide.maxOffsetY, 0);
   });
 
@@ -87,5 +88,44 @@ describe('folderTree ancestor expansion', () => {
     const unchanged = expandFolderPath(expanded, folders, 'mid');
     assert.equal(unchanged, expanded);
     assert.equal(expandFolderPath(expanded, folders, null), expanded);
+  });
+
+  it('sorts pinned folders before unpinned folders alphabetically', () => {
+    const list: Folder[] = [
+      { id: 'c', name: 'Zebra', parentId: null, createdAt: 1, pinned: true },
+      { id: 'a', name: 'Alpha', parentId: null, createdAt: 2 },
+      { id: 'b', name: 'Beta', parentId: null, createdAt: 3, pinned: true },
+      { id: 'd', name: 'Gamma', parentId: null, createdAt: 4 },
+    ];
+    assert.deepEqual(
+      sortFoldersPinnedFirst(list).map((f) => f.id),
+      ['b', 'c', 'a', 'd']
+    );
+  });
+});
+
+describe('markdown indent, outdent, and table helpers', () => {
+  it('indents list line from line start and plain text at caret', () => {
+    const listRes = indentMarkdownLines('- Item one', 6, 6);
+    assert.equal(listRes.content, '  - Item one');
+    assert.equal(listRes.selectionStart, 8);
+
+    const plainRes = indentMarkdownLines('hello', 5, 5);
+    assert.equal(plainRes.content, 'hello  ');
+    assert.equal(plainRes.selectionStart, 7);
+  });
+
+  it('indents and outdents multi-line selections cleanly', () => {
+    const indented = indentMarkdownLines('- One\n- Two', 0, 11);
+    assert.equal(indented.content, '  - One\n  - Two');
+
+    const outdented = outdentMarkdownLines(indented.content, indented.selectionStart, indented.selectionEnd);
+    assert.equal(outdented.content, '- One\n- Two');
+  });
+
+  it('inserts a clean Markdown table and selects first header cell', () => {
+    const res = insertMarkdownTable('Intro', 5, 5);
+    assert.ok(res.content.includes('| Column 1 | Column 2 | Column 3 |'));
+    assert.equal(res.content.slice(res.selectionStart, res.selectionEnd), 'Column 1');
   });
 });
